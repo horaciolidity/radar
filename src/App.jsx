@@ -1,9 +1,10 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { Routes, Route, useNavigate, useLocation } from 'react-router-dom';
 import Header from './components/Header';
 import FilterBar from './components/FilterBar';
 import ContractCard from './components/ContractCard';
 import RadarControl from './components/RadarControl';
-import { Activity, LayoutGrid, List as ListIcon, Info, RefreshCcw, ShieldAlert, Cpu } from 'lucide-react';
+import { LayoutGrid, List as ListIcon, ShieldAlert, Cpu } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { supabase } from './lib/supabase';
 import { contractManager } from './lib/contractManager';
@@ -12,6 +13,8 @@ import WalletRadar from './components/WalletRadar';
 import AuditPage from './components/AuditPage';
 
 function App() {
+  const navigate = useNavigate();
+  const location = useLocation();
   const [contracts, setContracts] = useState([]);
   const [activeFilters, setActiveFilters] = useState({
     network: 'all',
@@ -27,9 +30,6 @@ function App() {
   const [isLoading, setIsLoading] = useState(true);
   const [account, setAccount] = useState(null);
   const [foundThisSession, setFoundThisSession] = useState(0);
-  const [hasMore, setHasMore] = useState(true);
-  const [isFetchingMore, setIsFetchingMore] = useState(false);
-  const [activeTab, setActiveTab] = useState('contracts');
 
   const mapDbToInternal = (dbRow) => ({
     id: dbRow.id,
@@ -53,15 +53,6 @@ function App() {
     isBurnable: dbRow.is_burnable || false
   });
 
-  const connectWallet = async () => {
-    if (window.ethereum) {
-      try {
-        const accounts = await window.ethereum.request({ method: 'eth_requestAccounts' });
-        setAccount(accounts[0]);
-      } catch (error) { console.error("Wallet failed", error); }
-    } else { alert("Please install MetaMask!"); }
-  };
-
   const fetchContracts = async (append = false) => {
     try {
       if (!append) setIsLoading(true);
@@ -74,10 +65,8 @@ function App() {
       if (data) {
         const newContracts = data.map(mapDbToInternal);
         setContracts(prev => append ? [...prev, ...newContracts] : newContracts);
-        setHasMore(data.length === LIMIT);
       }
       setIsLoading(false);
-      setIsFetchingMore(false);
     } catch (err) { console.error("Error fetching", err); setIsLoading(false); }
   };
 
@@ -85,10 +74,7 @@ function App() {
     fetchContracts();
     const channel = supabase.channel('public:contracts').on('postgres_changes', { event: '*', schema: 'public', table: 'contracts' }, (payload) => {
       if (payload.eventType === 'INSERT') {
-        setContracts(prev => {
-          const newList = [mapDbToInternal(payload.new), ...prev];
-          return prev.length <= 100 ? newList.slice(0, 100) : newList;
-        });
+        setContracts(prev => [mapDbToInternal(payload.new), ...prev.slice(0, 99)]);
         setFoundThisSession(prev => prev + 1);
       } else if (payload.eventType === 'UPDATE') {
         setContracts(prev => prev.map(c => c.id === payload.new.id ? mapDbToInternal(payload.new) : c));
@@ -146,94 +132,100 @@ function App() {
     return true;
   });
 
+  const getActiveTab = () => {
+    const path = location.pathname;
+    if (path === '/wallets') return 'wallets';
+    if (path === '/auditor') return 'auditor';
+    return 'contracts';
+  };
+
+  const activeTab = getActiveTab();
+
   return (
     <div className="min-h-screen flex flex-col">
-      <Header account={account} onConnect={connectWallet} onSearch={handleSearch} />
+      <Header account={account} onConnect={() => {}} onSearch={handleSearch} />
 
       <main className="flex-1 container mx-auto px-6 py-8">
         <div className="flex justify-center mb-12">
           <div className="bg-surface/50 p-1.5 rounded-2xl border border-white/5 flex gap-2">
-            <button onClick={() => setActiveTab('contracts')} className={cn("px-8 py-3 rounded-xl font-black text-xs uppercase tracking-widest transition-all italic", activeTab === 'contracts' ? "bg-primary text-black shadow-lg shadow-primary/20" : "text-zinc-500 hover:text-zinc-300")}>
+            <button onClick={() => navigate('/')} className={cn("px-8 py-3 rounded-xl font-black text-xs uppercase tracking-widest transition-all italic", activeTab === 'contracts' ? "bg-primary text-black shadow-lg shadow-primary/20" : "text-zinc-500 hover:text-zinc-300")}>
               Hybrid Radar
             </button>
-            <button onClick={() => setActiveTab('wallets')} className={cn("px-8 py-3 rounded-xl font-black text-xs uppercase tracking-widest transition-all italic", activeTab === 'wallets' ? "bg-primary text-black shadow-lg shadow-primary/20" : "text-zinc-500 hover:text-zinc-300")}>
+            <button onClick={() => navigate('/wallets')} className={cn("px-8 py-3 rounded-xl font-black text-xs uppercase tracking-widest transition-all italic", activeTab === 'wallets' ? "bg-primary text-black shadow-lg shadow-primary/20" : "text-zinc-500 hover:text-zinc-300")}>
               Wallet Finder
             </button>
-            <button onClick={() => setActiveTab('auditor')} className={cn("px-8 py-3 rounded-xl font-black text-xs uppercase tracking-widest transition-all italic", activeTab === 'auditor' ? "bg-primary text-black shadow-lg shadow-primary/20" : "text-zinc-500 hover:text-zinc-300")}>
+            <button onClick={() => navigate('/auditor')} className={cn("px-8 py-3 rounded-xl font-black text-xs uppercase tracking-widest transition-all italic", activeTab === 'auditor' ? "bg-primary text-black shadow-lg shadow-primary/20" : "text-zinc-500 hover:text-zinc-300")}>
               Auditor Visual
             </button>
           </div>
         </div>
 
-        {activeTab === 'contracts' ? (
-          <div className="animate-in fade-in duration-500">
-            <section className="mb-12">
-              <div className="flex flex-col md:flex-row md:items-end justify-between gap-6">
-                <div className="space-y-2">
-                  <div className="flex items-center gap-2 text-primary font-mono text-sm uppercase">
-                    <ShieldAlert size={16} className="animate-pulse" />
-                    Hybrid Detection Mode Active {foundThisSession > 0 && `• [${foundThisSession} NEW HITS]`}
+        <Routes>
+          <Route path="/" element={
+            <div className="animate-in fade-in duration-500">
+              <section className="mb-12">
+                <div className="flex flex-col md:flex-row md:items-end justify-between gap-6">
+                  <div className="space-y-2">
+                    <div className="flex items-center gap-2 text-primary font-mono text-sm uppercase">
+                      <ShieldAlert size={16} className="animate-pulse" />
+                      Hybrid Detection Mode Active {foundThisSession > 0 && `• [${foundThisSession} NEW HITS]`}
+                    </div>
+                    <h2 className="text-4xl font-black tracking-tight text-white uppercase italic">
+                      Hybrid <span className="text-primary">Radar</span>
+                    </h2>
+                    <p className="text-zinc-400 max-w-xl">
+                      Scanning for all market tokens and highlighting surgical vulnerabilities.
+                    </p>
+                    <p className="text-[10px] font-mono uppercase tracking-widest text-yellow-500/80">
+                      Señales heurísticas de descubrimiento · NO son auditorías. Verifica siempre en Auditor Visual con pruebas ejecutadas.
+                    </p>
                   </div>
-                  <h2 className="text-4xl font-black tracking-tight text-white uppercase italic">
-                    Hybrid <span className="text-primary">Radar</span>
-                  </h2>
-                  <p className="text-zinc-400 max-w-xl">
-                    Scanning for all market tokens and highlighting surgical vulnerabilities.
-                    The scanner detects every new ERC20 and flags high-yield security risks in real-time.
-                  </p>
+
+                  <div className="flex bg-surface border border-white/5 rounded-lg p-1">
+                    <button onClick={() => setViewMode('grid')} className={`p-2 rounded-md ${viewMode === 'grid' ? 'bg-zinc-800 text-white' : 'text-zinc-500'}`}><LayoutGrid size={18} /></button>
+                    <button onClick={() => setViewMode('list')} className={`p-2 rounded-md ${viewMode === 'list' ? 'bg-zinc-800 text-white' : 'text-zinc-500'}`}><ListIcon size={18} /></button>
+                  </div>
                 </div>
 
-                <div className="flex bg-surface border border-white/5 rounded-lg p-1">
-                  <button onClick={() => setViewMode('grid')} className={`p-2 rounded-md ${viewMode === 'grid' ? 'bg-zinc-800 text-white' : 'text-zinc-500'}`}><LayoutGrid size={18} /></button>
-                  <button onClick={() => setViewMode('list')} className={`p-2 rounded-md ${viewMode === 'list' ? 'bg-zinc-800 text-white' : 'text-zinc-500'}`}><ListIcon size={18} /></button>
+                <div className="mt-8">
+                  <RadarControl scanStatus={scanStatus} onToggle={toggleScanning} onHistory={requestHistory} />
+                </div>
+
+                <div className="mt-8">
+                  <FilterBar activeFilters={activeFilters} toggleFilter={toggleFilter} />
+                </div>
+              </section>
+
+              <div className="flex items-center justify-between mb-6 px-2">
+                <div className="text-xs font-mono text-zinc-500 uppercase tracking-widest">
+                  Showing <span className="text-white font-bold">{filteredContracts.length}</span> active signals
                 </div>
               </div>
 
-              <div className="mt-8">
-                <RadarControl scanStatus={scanStatus} onToggle={toggleScanning} onHistory={requestHistory} />
-              </div>
-
-              <div className="mt-8">
-                <FilterBar activeFilters={activeFilters} toggleFilter={toggleFilter} />
-              </div>
-            </section>
-
-            <div className="flex items-center justify-between mb-6 px-2">
-              <div className="text-xs font-mono text-zinc-500 uppercase tracking-widest">
-                Showing <span className="text-white font-bold">{filteredContracts.length}</span> active signals
-              </div>
-              <div className="flex items-center gap-4 text-[10px] text-zinc-500">
-                <div className="flex items-center gap-1"><div className="w-2 h-2 rounded-full bg-success" /> Safe</div>
-                <div className="flex items-center gap-1"><div className="w-2 h-2 rounded-full bg-warning" /> Vulnerable</div>
-                <div className="flex items-center gap-1"><div className="w-2 h-2 rounded-full bg-danger" /> Critical</div>
-              </div>
+              {filteredContracts.length > 0 ? (
+                <motion.div layout className={viewMode === 'grid' ? "radar-grid" : "space-y-4 max-w-4xl mx-auto"}>
+                  <AnimatePresence mode='popLayout'>
+                    {filteredContracts.map((contract) => (
+                      <motion.div key={contract.id} layout initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.95 }} transition={{ duration: 0.3 }}>
+                        <ContractCard contract={contract} />
+                      </motion.div>
+                    ))}
+                  </AnimatePresence>
+                </motion.div>
+              ) : (
+                <div className="py-24 text-center glass-card rounded-3xl border-dashed border-2 flex flex-col items-center gap-4 border-white/5">
+                  <div className="w-16 h-16 bg-surface-lighter rounded-full flex items-center justify-center text-zinc-600"><Cpu size={32} className="animate-spin-slow" /></div>
+                  <div className="space-y-1">
+                    <h3 className="text-xl font-bold text-white">No signals detected</h3>
+                    <p className="text-zinc-500">Scanning networks for tokens...</p>
+                  </div>
+                </div>
+              )}
             </div>
-
-            {filteredContracts.length > 0 ? (
-              <motion.div layout className={viewMode === 'grid' ? "radar-grid" : "space-y-4 max-w-4xl mx-auto"}>
-                <AnimatePresence mode='popLayout'>
-                  {filteredContracts.map((contract) => (
-                    <motion.div key={contract.id} layout initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.95 }} transition={{ duration: 0.3 }}>
-                      <ContractCard contract={contract} />
-                    </motion.div>
-                  ))}
-                </AnimatePresence>
-              </motion.div>
-            ) : (
-              <div className="py-24 text-center glass-card rounded-3xl border-dashed border-2 flex flex-col items-center gap-4 border-white/5">
-                <div className="w-16 h-16 bg-surface-lighter rounded-full flex items-center justify-center text-zinc-600"><Cpu size={32} className="animate-spin-slow" /></div>
-                <div className="space-y-1">
-                  <h3 className="text-xl font-bold text-white">No signals detected</h3>
-                  <p className="text-zinc-500">Scanning networks for tokens and vulnerabilities...</p>
-                </div>
-              </div>
-            )}
-          </div>
-        ) : activeTab === 'wallets' ? (
-          <WalletRadar />
-        ) : (
-          <AuditPage />
-        )}
+          } />
+          <Route path="/wallets" element={<WalletRadar />} />
+          <Route path="/auditor" element={<AuditPage />} />
+        </Routes>
       </main>
 
       <footer className="py-8 border-t border-white/5 mt-12 bg-surface/30">

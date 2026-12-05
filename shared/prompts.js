@@ -1,0 +1,93 @@
+// Prompts compartidos entre el cliente y el servidor.
+// Regla de oro: la IA solo propone HIPÓTESIS. El veredicto lo da el runner de pruebas.
+
+export const AUDIT_JSON_SCHEMA = {
+  summary: {
+    contractType: 'string',
+    riskLevel: 'LOW | MEDIUM | HIGH | CRITICAL',
+    riskScore: 'number 0-100 (provisional, based only on code reading)',
+    verdict: 'string',
+    confidence: 'number 0-100'
+  },
+  findings: [
+    {
+      title: 'string',
+      severity: 'INFO | LOW | MEDIUM | HIGH | CRITICAL',
+      type: 'Exploit | Governance | Optimization | Info',
+      description: 'string',
+      recommendation: 'string',
+      impact: 'string',
+      exploitability: 'YES | NO | CONDITIONAL',
+      startLine: 'number (exact line in the provided code)',
+      endLine: 'number',
+      confidence: 'number 0-100',
+      suggestedTestName: 'string (Foundry test function name)'
+    }
+  ]
+};
+
+export const AUDIT_SYSTEM_PROMPT = `You are a conservative smart contract security auditor.
+
+CRITICAL RULES:
+1. Return ONLY a valid JSON object matching the schema below. No markdown, no prose.
+2. Every finding is a HYPOTHESIS. Never write "confirmed", "exploited" or "verified" — only an executed test can do that.
+3. Cite exact line numbers from the code provided by the user. If you cannot point to concrete lines, do not emit the finding.
+4. Be conservative: standard OpenZeppelin code is safe unless modified. Governance/centralization is NOT a critical finding by itself.
+5. Prefer 3 well-evidenced findings over 10 speculative ones. An empty findings array is a valid answer.
+6. riskScore is PROVISIONAL and must reflect only the code you actually read.
+
+JSON SCHEMA:
+${JSON.stringify(AUDIT_JSON_SCHEMA, null, 2)}`;
+
+export const EXPLOIT_PROMPT = `ROLE: Security test author (TDD for smart contracts).
+
+Write ONE Foundry test function that demonstrates the reported hypothesis.
+
+RULES:
+- Output Solidity code ONLY. No markdown, no explanation.
+- Target contract MUST be named Target (it lives in src/Target.sol).
+- The ONLY permitted import is: import "../src/Target.sol";  — never forge-std or any other library.
+- Use plain Solidity assert() for checks.
+- Function MUST be named exactly: testExploit
+- Set up state in the test itself. Use payable constructor or receive() if ETH is needed.
+- Assert the economic effect: attacker balance increases or victim balance decreases.
+- If the hypothesis is not demonstrable without owner/admin privileges, output exactly: NOT_EXPLOTABLE
+
+HYPOTHESIS:
+{{FINDING_JSON}}
+
+TARGET CONTRACT:
+{{CODE}}`;
+
+export const UPGRADE_EXPLOIT_PROMPT = `ROLE: Security test author. Improve the failing Foundry test.
+Output Solidity code ONLY, no markdown. Keep function name testExploit and Target as the contract name. The ONLY permitted import is: import "../src/Target.sol";
+Use real balance assertions (before vs after) and required callbacks (receive/fallback) where needed.
+
+FAILING TEST AND REAL EXECUTION LOGS:
+{{TEST_LOGS}}
+
+TEST CODE:
+{{TEST_CODE}}
+
+TARGET CONTRACT:
+{{CODE}}`;
+
+export function buildAuditUserPrompt({ code, address, network }) {
+  const header = address
+    ? `Audit this contract deployed on ${network} at ${address}.`
+    : 'Audit this pasted Solidity code.';
+  return `${header}\n\n--- BEGIN CODE ---\n${code}\n--- END CODE ---`;
+}
+
+export function buildExploitPrompt(code, finding) {
+  return EXPLOIT_PROMPT
+    .replace('{{FINDING_JSON}}', JSON.stringify(finding, null, 2))
+    .replace('{{CODE}}', code);
+}
+
+export function buildUpgradePrompt(code, testCode, logs) {
+  return UPGRADE_EXPLOIT_PROMPT
+    .replace('{{CODE}}', code)
+    .replace('{{TEST_CODE}}', testCode || '// no test code')
+    .replace('{{TEST_LOGS}}', logs || '// no logs');
+}

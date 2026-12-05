@@ -1,7 +1,7 @@
 import React from 'react';
 import { motion } from 'framer-motion';
 
-const RiskScoreBar = ({ score }) => {
+const RiskScoreBar = ({ score, basis = 'AI_HYPOTHESIS (not executed)', confirmed = 0 }) => {
     const getScoreColor = (s) => {
         if (s >= 80) return 'text-red-500 bg-red-500/10 border-red-500/20';
         if (s >= 50) return 'text-orange-500 bg-orange-500/10 border-orange-500/20';
@@ -32,11 +32,18 @@ const RiskScoreBar = ({ score }) => {
                             {getScoreLabel(score)}
                         </span>
                         <span className="text-zinc-500 text-[10px] font-mono uppercase tracking-[0.2em]">Security Rating</span>
+                        <span className="px-2 py-0.5 rounded text-[9px] font-black uppercase tracking-tighter border border-yellow-500/30 bg-yellow-500/10 text-yellow-500">
+                            {String(basis).includes('AI_') ? 'Provisional · IA' : 'Verificado'}
+                        </span>
                     </div>
                     <div className="text-4xl font-black italic text-white flex items-baseline gap-1">
                         {score}<span className="text-sm text-zinc-500 not-italic">/100</span>
                     </div>
                 </div>
+            </div>
+
+            <div className="text-[10px] font-mono text-zinc-500 uppercase">
+                Confirmado por pruebas ejecutadas: <span className="text-primary font-bold">{confirmed}/100</span>
             </div>
 
             <div className="relative h-2 w-full bg-white/5 rounded-full overflow-hidden">

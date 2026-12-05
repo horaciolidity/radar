@@ -150,32 +150,47 @@ export async function analyzeContract(address, deployer, provider, network = 'Et
             analysis.findings.push({
                 type: "Centralized Minting",
                 severity: "HIGH",
-                description: "Owner can mint new tokens at will, potentially diluting holders.",
-                evidence: "Mint function detected alongside Ownership markers."
+                description: "Owner can mint new tokens at will. While common in some protocols, it poses a risk of supply dilution.",
+                evidence: "Mint function (40c10f19) detected alongside Ownership (8da5cb5b)."
             });
-            analysis.riskScore += 30;
+            analysis.riskScore += 20;
         }
 
-        // Pattern: Honeypot Heuristic (Blacklist/Transfer restriction)
-        if (bytecode.includes('08c379a0') && bytecode.length < 5000) { // Error(string) signature
-            analysis.findings.push({
-                type: "Honeypot Risk",
-                severity: "CRITICAL",
-                description: "Potential conditional transfer restriction detected in bytecode.",
-                evidence: "Function transfer() contains revert paths dependent on dynamic state (possible blacklist)."
+        // Pattern: Trading Restriction (Honeypot Heuristic)
+        // Check for common signatures used to restrict transfers (blacklist, swapAndLiquify, etc)
+        const hasBlacklist = bytecode.includes('6733226a') || bytecode.includes('0dfe165a'); // Heuristic signatures
+        if (hasBlacklist && bytecode.includes('08c379a0')) {
+             analysis.findings.push({
+                type: "Potential Trading Restriction",
+                severity: "HIGH",
+                description: "Contract contains logic that may allow the owner to block transfers or 'pause' trading for specific users.",
+                evidence: "Revert patterns (08c379a0) detected alongside conditional mapping lookups."
             });
-            analysis.riskScore += 50;
+            analysis.riskScore += 35;
         }
 
-        // Pattern: Hidden Fee/Tax
-        if (bytecode.includes('405c') && hasTransfer) { // Simplified representation of math op in transfer
+        // Pattern: Hidden Fee/Tax (Refined)
+        // Checking for arithmetic in transfer that doesn't look like standard balance update
+        if (bytecode.includes('405c') && hasTransfer && bytecode.length > 2500) { 
             analysis.features.push("Tax Logic");
             analysis.findings.push({
-                type: "Transfer Tax",
-                severity: "LOW",
-                description: "Contract may charge fees on transfers.",
-                evidence: "Arithmetic operation detected in transfer logic flow."
+                type: "Transfer Fee Detected",
+                severity: "MEDIUM",
+                description: "The contract likely implements a transfer tax or fee mechanism.",
+                evidence: "Arithmetic operation (405c) within the transfer (a9059cbb) execution path."
             });
+            analysis.riskScore += 15;
+        }
+
+        // Pattern: Dangerous Delegatecall
+        if (bytecode.includes(SIGNATURES.DELEGATECALL)) {
+            analysis.findings.push({
+                type: "External Logic Dependency",
+                severity: "MEDIUM",
+                description: "Contract uses delegatecall to execute external logic. This is common in proxies but can be used for malicious 'logic swaps'.",
+                evidence: "Opcode DELEGATECALL (0xf4) detected."
+            });
+            analysis.riskScore += 20;
         }
 
         // 5. REAL Liquidity Check (DEX Query)

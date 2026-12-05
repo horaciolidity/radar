@@ -1,0 +1,53 @@
+# Arnés de pruebas (TDD para smart contracts)
+
+Principio: **la IA propone, el runner decide**. Un hallazgo no es un hallazgo hasta que
+un test ejecutable demuestra el comportamiento. No hay logs simulados ni veredictos de IA.
+
+## Instalar Foundry
+
+```bash
+curl -L https://foundry.paradigm.xyz | bash
+foundryup
+```
+
+El runner detecta automáticamente `forge` en PATH, en `FORGE_BIN` y en `~/.foundry/bin/`.
+En Windows, los binarios se instalan en `%USERPROFILE%\.foundry\bin\forge.exe`.
+
+Los tests generados por IA pueden usar **un único import**: `import "../src/Target.sol";`.
+El runner lo añade si falta. Sin forge-std ni librerías externas: solo `assert()` nativo.
+
+## Probar tus contratos
+
+1. Copia tu proyecto Foundry a `harness/mi-proyecto/` (o usa `--project <ruta>`).
+2. Escribe invariantes de seguridad en `test/Security.t.sol` con `test*` y `assert()`.
+3. Ejecuta:
+
+```bash
+npm run test:contracts                 # proyecto vulnerable de ejemplo -> RED (exit 1)
+npm run test:contracts:fixed           # mismo test tras el fix -> GREEN (exit 0)
+node harness/runner.mjs --project <tu-proyecto>
+```
+
+El runner emite `harness/evidence/<nombre>.json` con:
+
+- `status`: `GREEN` (invariantes pasan) / `RED` (invariante rota) / `TOOL_UNAVAILABLE` / `ERROR`.
+- `exitCode` real de `forge test`, salida completa, `logFingerprint`, commit de git y timestamp.
+- `verdict`: frase derivada **solo** del resultado de la ejecución.
+
+Códigos de salida: `0` = GREEN, `1` = RED (vulnerabilidad reproducida), `2` = error/infraestructura.
+Un `2` **nunca** se trata como éxito: evita el falso verde por falta de herramientas.
+
+## Flujo recomendado (Rojo → Verde)
+
+1. **Hipótesis**: la IA lee el código y propone un finding + un test (`Generate test`).
+2. **Rojo**: `forge test` ejecuta el PoC. Si falla la invariante, el comportamiento inseguro es real.
+3. **Fix**: corriges el contrato.
+4. **Verde**: el mismo test pasa. Queda evidencia con hash de logs y commit.
+5. **CI**: `npm run test:contracts` con exit 1 bloquea el merge.
+
+## Seguridad de la ejecución
+
+- Los tests del endpoint `/api/verify-exploit` corren en un directorio temporal.
+- `foundry.toml` usa `ffi = false` y `fs_permissions = []`: sin acceso a archivos ni comandos externos.
+- Timeout de 30 s por ejecución.
+- Usa el endpoint solo con contratos propios o con autorización explícita.

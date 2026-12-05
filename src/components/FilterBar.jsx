@@ -1,6 +1,6 @@
 import React from 'react';
 import { Filter, Layers, ShieldCheck, Zap, AlertTriangle, Ghost, Globe, History } from 'lucide-react';
-import { NETWORKS } from '../data/mockData';
+import { NETWORKS } from '../lib/constants';
 import { cn } from '../lib/utils';
 
 export default function FilterBar({ activeFilters, toggleFilter }) {

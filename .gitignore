@@ -28,3 +28,8 @@ dist-ssr
 .env.local
 server/.env
 server/.env.local
+
+# Foundry / evidencia generada
+harness/evidence/
+harness/**/out/
+harness/**/cache/

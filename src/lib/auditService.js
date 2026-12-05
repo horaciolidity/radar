@@ -1,431 +1,53 @@
-import { supabase } from './supabase';
-import { contractManager } from './contractManager'; // Helper to get providers
+// Cliente del backend. Aquí NO se decide nada: solo transporta datos.
+// - La IA devuelve HIPÓTESIS con esquema estricto.
+// - El veredicto sale del runner de Foundry (evidence.status).
+// - Si la API falla, se muestra el error. Nunca se inventa un fallback.
 
-// ==========================================
-// 1. ADVANCED SECURITY RULES (SOURCE CODE)
-// ==========================================
-const analyzeSecurity = (code) => {
-    const findings = [];
-    // Normalize code for easier matching (remove excessive whitespace)
-    const normalizedCode = code.replace(/\r/g, '').split('\n');
-    let vulnCounter = 1;
+const BASE = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '');
 
-    const addFinding = (title, severity, lineIdx, description, justification, exploitTestable = false) => {
-        let color = 'green';
-        if (severity === 'critical') color = 'red';
-        else if (severity === 'medium') color = 'yellow';
-        else if (severity === 'low') color = 'green';
-
-        findings.push({
-            id: `SC-${String(vulnCounter++).padStart(3, '0')}`,
-            severity,
-            color,
-            title,
-            description,
-            functions: [], // Parser enhancement needed to identify function scope
-            lines: [lineIdx + 1, lineIdx + 1],
-            exploitTestable,
-            justification
-        });
-    };
-
-    normalizedCode.forEach((line, i) => {
-        const content = line.trim();
-        const lowerContent = content.toLowerCase();
-
-        if (content.startsWith('//') || content.startsWith('*') || content.startsWith('/*')) return;
-
-        // -----------------------------
-        // A. CRITICAL SCAM PATTERNS
-        // -----------------------------
-
-        // 1. Honeypot: Restricted Transfer (Generic restrictive logic)
-        if (
-            (lowerContent.includes('require') || lowerContent.includes('revert')) &&
-            (lowerContent.includes('tradingopen') || lowerContent.includes('allowed') || lowerContent.includes('blacklist') || lowerContent.includes('isbot')) &&
-            !lowerContent.includes('owner')
-        ) {
-            addFinding('Potential Honeypot Logic (Unverified)', 'high', i,
-                'Transfer appears conditionally restricted based on custom flags. Requires manual verification of owner privileges.',
-                'Users might be unable to sell if the owner disables trading. (Heuristic detection only)',
-                true);
-        }
-
-        // 2. Hidden Mint / Balance Manipulation
-        if (
-            (lowerContent.includes('test') || lowerContent.includes('setbalance') || lowerContent.includes('addlog') || lowerContent.includes('swapandliquify')) &&
-            (lowerContent.includes('+=') || lowerContent.includes('=')) &&
-            lowerContent.includes('balance') &&
-            !lowerContent.includes('emit')
-        ) {
-            // Heuristic: Strange balance updates outside standard transfer
-            if (lowerContent.includes('_balances[sender] =') || lowerContent.includes('_basictransfer')) {
-                addFinding('Non-Standard Balance Update (Unverified)', 'high', i,
-                    'Balances are being modified in a non-standard way. Recommendation: Ensure strictly standard ERC20 transfer logic.',
-                    'Risk of hidden minting or balance spoofing. (Heuristic detection only)',
-                    true);
-            }
-        }
-
-        // -----------------------------
-        // B. DANGEROUS PERMISSIONS
-        // -----------------------------
-
-        // 3. Blacklist Capabilities
-        if (lowerContent.includes('blacklist') || lowerContent.includes('bot') || lowerContent.includes('antisniper')) {
-            if (lowerContent.includes('mapping')) {
-                addFinding('Blacklist Mechanism', 'medium', i,
-                    'Contract contains a blacklist/bot mapping. Recommendation: Check owner privileges.',
-                    'Owner can arbitrarily block addresses from trading. Centralized control over user assets.',
-                    false);
-            }
-        }
-
-        // 4. Fee Manipulation (High Tax)
-        if ((lowerContent.includes('setfee') || lowerContent.includes('settax') || lowerContent.includes('updatefees')) && lowerContent.includes('function')) {
-            addFinding('Mutable Feerate', 'medium', i,
-                'Owner can change the tax/fee rate. Recommendation: Ensure there is a hard cap (e.g. max 25%) in the code.',
-                'Owner could set fees to 100% (Honeypot).',
-                false);
-        }
-
-        // 5. Max Transaction / Wallet Limits
-        if ((lowerContent.includes('maxtextamount') || lowerContent.includes('maxwallet') || lowerContent.includes('_maxtxamount')) && (lowerContent.includes('set') || lowerContent.includes('update'))) {
-            addFinding('Mutable Transaction Limits', 'medium', i,
-                'Owner can change max transaction or wallet limits. Recommendation: Check for lower bounds (MIN keys).',
-                'Can be used to effectively stop trading (set limit to 0).',
-                false);
-        }
-
-        // -----------------------------
-        // C. TECHNICAL VULNERABILITIES
-        // -----------------------------
-
-        // 6. Reentrancy
-        if (content.includes('.call{value:') && !lowerContent.includes('nonreentrant')) {
-            addFinding('Potential Reentrancy (Unverified)', 'medium', i,
-                'Low-level call used to transfer ETH without reentrancy guard. Recommendation: Use ReentrancyGuard/nonReentrant.',
-                'Potential risk if state changes happen after call. (Static check only)',
-                true);
-        }
-
-        // 7. Delegatecall
-        if (content.includes('delegatecall')) {
-            addFinding('Unsafe Delegatecall (Unverified)', 'high', i,
-                'Contract executes code from another address. Recommendation: Verify target trust.',
-                'If target is malicious, contract can be destroyed or manipulated. (Static check only)',
-                true);
-        }
-
-        // 8. Self Destruct
-        if (content.includes('selfdestruct')) {
-            addFinding('Self Destruct', 'medium', i,
-                'Can verify destroy contract. Recommendation: Remove unless necessary.',
-                'Rug pull risk.',
-                true);
-        }
-
-        // 9. Weak Randomness
-        if ((content.includes('block.difficulty') || content.includes('block.timestamp')) && (content.includes('%'))) {
-            addFinding('Weak Randomness', 'low', i,
-                'Using block attributes for RNG. Recommendation: Use Chainlink VRF.',
-                'Miners can manipulate result.',
-                true);
-        }
-
-        // 10. Tx.Origin
-        if (content.includes('tx.origin')) {
-            addFinding('Tx.Origin Phishing', 'medium', i,
-                'Authorization using tx.origin. Recommendation: Use msg.sender.',
-                'Phishing risk.',
-                true);
-        }
+async function post(path, body) {
+  let response;
+  try {
+    response = await fetch(`${BASE}${path}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body)
     });
+  } catch {
+    throw new Error(`No se pudo conectar con el backend (${BASE || 'mismo dominio'}). ¿Está corriendo npm run server?`);
+  }
 
-    return { findings };
-};
-
-// ==========================================
-// 2. BYTECODE ANALYSIS (UNVERIFIED CONTRACTS)
-// ==========================================
-const analyzeBytecode = (bytecode) => {
-    const findings = [];
-    let vulnCounter = 1;
-
-    const addBCodeFinding = (title, severity, description, justification) => {
-        let color = 'green';
-        if (severity === 'critical') color = 'red';
-        else if (severity === 'medium') color = 'yellow';
-
-        findings.push({
-            id: `BC-${String(vulnCounter++).padStart(3, '0')}`,
-            severity,
-            color,
-            title,
-            description,
-            functions: [],
-            lines: [1, 1],
-            exploitTestable: true,
-            justification
-        });
-    };
-
-    // Check for SELFDESTRUCT opcode (0xff)
-    if (bytecode.includes('ff')) {
-        addBCodeFinding('Self-Destruct Opcode Detected', 'medium',
-            'The compiled bytecode contains the SELFDESTRUCT opcode (0xFF). Recommendation: Verify source code.',
-            'Contract can be destroyed.');
-    }
-
-    // Check for DELEGATECALL (0xf4)
-    if (bytecode.includes('f4')) {
-        addBCodeFinding('Delegatecall Opcode Detected', 'medium',
-            'The compiled bytecode contains DELEGATECALL (0xF4). Recommendation: Verify source to ensure delegate target is safe.',
-            'Contract relies on external logic.');
-    }
-
-    return findings;
-};
-
-// ==========================================
-// 3. EXPLORER / NETWORK UTILS
-// ==========================================
-const EXPLORER_APIS = {
-    'Ethereum': 'https://api.etherscan.io/api',
-    'BSC': 'https://api.bscscan.com/api',
-    'Polygon': 'https://api.polygonscan.com/api',
-    'Base': 'https://api.basescan.org/api',
-    'Arbitrum': 'https://api.arbiscan.io/api',
-    'Optimism': 'https://api-optimistic.etherscan.io/api',
-    'Avalanche': 'https://api.snowtrace.io/api',
-    'Fantom': 'https://api.ftmscan.com/api',
-    'Cronos': 'https://api.cronoscan.com/api',
-    'Moonbeam': 'https://api-moonbeam.moonscan.io/api',
-    'Gnosis': 'https://api.gnosisscan.io/api'
-};
-
-const fetchSourceCode = async (address, network) => {
-    const apiUrl = EXPLORER_APIS[network];
-    if (!apiUrl) return null;
-
-    try {
-        const response = await fetch(`${apiUrl}?module=contract&action=getsourcecode&address=${address}`);
-        const data = await response.json();
-
-        if (data.status !== '1' || !data.result || data.result.length === 0) return null;
-
-        const sourceInfo = data.result[0];
-
-        // Proxy Handling
-        if (sourceInfo.Proxy === "1" && sourceInfo.Implementation && sourceInfo.Implementation !== address) {
-            const implSource = await fetchSourceCode(sourceInfo.Implementation, network);
-            if (implSource) {
-                return `// *** PROXY DETECTED ***\n// Implementation: ${sourceInfo.Implementation}\n\n` + implSource;
-            }
-        }
-
-        if (sourceInfo.SourceCode) {
-            // Clean result
-            let cleanCode = sourceInfo.SourceCode;
-            if (cleanCode.startsWith('{{')) {
-                try {
-                    const parsed = JSON.parse(cleanCode.slice(1, -1)); // Remove outer {}
-                    if (parsed.sources) {
-                        cleanCode = Object.entries(parsed.sources)
-                            .map(([key, val]) => `// File: ${key}\n\n${val.content}`)
-                            .join('\n\n');
-                    }
-                } catch (e) { /* ignore parse error */ }
-            }
-            return cleanCode;
-        }
-        return null;
-    } catch (e) {
-        console.warn("Explorer fetch failed", e);
-        return null;
-    }
-};
-
-// ==========================================
-// 4. MAIN SERVICE EXPORT
-// ==========================================
-import { AUDIT_PROMPT, EXPLOIT_PROMPT, VERIFY_PROMPT, UPGRADE_EXPLOIT_PROMPT } from './aiPrompt';
+  const text = await response.text();
+  let data;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    throw new Error(`El backend devolvió una respuesta no-JSON (HTTP ${response.status}). Revisa la consola del servidor.`);
+  }
+  if (!response.ok || data.success === false) {
+    throw new Error(data.error || `HTTP ${response.status}`);
+  }
+  return data;
+}
 
 export const auditService = {
-    // OpenAI/Anthropic Integration Placeholder
-    async performAIAudit(code, network, apiKey) {
-        /* 
-           IMPLEMENTATION GUIDE:
-           1. Replace {{CODE}} in AUDIT_PROMPT ...
-        */
-        const prompt = AUDIT_PROMPT
-            .replace('{{CODE}}', code || '// No code');
+  async performAudit({ address = null, network = null, code = null }) {
+    const data = await post('/api/audit-contract', { address, network, code });
+    return { success: true, audit: data.audit };
+  },
 
-        console.log("Ready to send prompt:", prompt);
-        return { findings: [] }; // Mock
-    },
+  async generateExploit(code, finding) {
+    const data = await post('/api/generate-exploit', { code, finding });
+    return { success: true, code: data.code, note: data.note };
+  },
 
-    async generateExploit(code, finding) {
-        // Construct the prompt with the specific finding context
-        const prompt = EXPLOIT_PROMPT
-            .replace('{{CODE}}', code)
-            .replace('{{FINDING_JSON}}', JSON.stringify(finding, null, 2));
+  async verifyExploit(code, testCode) {
+    const data = await post('/api/verify-exploit', { code, testCode });
+    return data.evidence;
+  },
 
-        console.log("Generating exploit with prompt length:", prompt.length);
-
-        try {
-            const response = await fetch('/api/generate-exploit', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ prompt })
-            });
-
-            const data = await response.json();
-
-            if (!data.success) {
-                // Determine if it is a missing key error
-                if (data.error && data.error.includes("GEMINI_API_KEY")) {
-                    throw new Error("SERVER_MISSING_KEY");
-                }
-                throw new Error(data.error || "Failed to generate exploit");
-            }
-
-            return { success: true, exploit: data.exploit };
-        } catch (error) {
-            console.error("Exploit generation error:", error);
-            // Fallback for demo if backend is offline or key missing.
-            if (error.message === "SERVER_MISSING_KEY" || error.message.includes("GROQ_API_KEY")) {
-                alert("Please add your GROQ_API_KEY to server/.env to use this feature!");
-                return { success: false, error: "Missing API Key" };
-            }
-            return { success: false, error: error.message };
-        }
-    },
-
-    async verifyExploit(vulnerabilityId, testLogs, testCode, vulnerability) {
-        const prompt = VERIFY_PROMPT
-            .replace('{{TEST_LOGS}}', testLogs)
-            .replace('{{TEST_CODE}}', testCode || '// No test code provided')
-            .replace('{{VULNERABILITY}}', JSON.stringify(vulnerability, null, 2));
-
-        console.log("Verifying exploit with prompt length:", prompt.length);
-
-        try {
-            const response = await fetch('/api/verify-exploit', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ prompt })
-            });
-
-            const data = await response.json();
-            return { ...data, vulnerabilityId }; // ensuring ID persists
-        } catch (error) {
-            console.error("Verification error:", error);
-            // Fallback for missing key warning
-            if (error.message === "SERVER_MISSING_KEY") {
-                alert("Please add your GROQ_API_KEY to your Vercel/Environment variables to use this feature!");
-            }
-            return {
-                vulnerabilityId,
-                verification: "inconclusive",
-                finalSeverity: "medium",
-                updatedRiskScore: 0,
-                notes: "AI Verification service unavailable: " + error.message
-            };
-        }
-    },
-
-    async upgradeExploit(testCode, contractCode) {
-        // Construct the prompt with the specific test and contract context
-        const prompt = UPGRADE_EXPLOIT_PROMPT
-            .replace('{{TEST_CODE}}', testCode)
-            .replace('{{CONTRACT_CODE}}', contractCode || 'No contract code provided');
-
-        console.log("Upgrading exploit with prompt length:", prompt.length);
-
-        try {
-            const response = await fetch('/api/upgrade-exploit', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ prompt })
-            });
-
-            const data = await response.json();
-
-            if (!data.success) {
-                throw new Error(data.error || "Failed to upgrade exploit");
-            }
-
-            return { success: true, code: data.code };
-        } catch (error) {
-            console.error("Exploit upgrade error:", error);
-            return { success: false, error: error.message };
-        }
-    },
-
-    async performAudit({ address, network, code: manualCode }) {
-        let sourceCode = manualCode;
-        let name = 'Audit Report';
-
-        try {
-            // 1. Fetch Source Code if address provided
-            if (address && network) {
-                sourceCode = await fetchSourceCode(address, network);
-                name = `Audit: ${address.slice(0, 8)}... (${network})`;
-
-                if (!sourceCode) {
-                    // Fallback to Bytecode Analysis
-                    const provider = contractManager.getProvider(network);
-                    if (provider) {
-                        const bytecode = await provider.getCode(address);
-                        if (bytecode !== '0x') {
-                            const findings = analyzeBytecode(bytecode);
-                            return {
-                                success: true,
-                                audit: {
-                                    name: `UNVERIFIED: ${address.slice(0, 8)}...`,
-                                    address, network,
-                                    code: `// BYTECODE ANALYSIS ONLY\n${bytecode}`,
-                                    summary: { riskScore: findings.length * 20, critical: 0, medium: findings.length, low: 0 },
-                                    findings
-                                }
-                            };
-                        }
-                    }
-                }
-            }
-
-            if (!sourceCode) throw new Error("Contract source code not verified on Explorer. Please copy/paste code manually.");
-
-            // 2. RUN ENTERPRISE AI AUDIT via API
-            const prompt = AUDIT_PROMPT.replace('{{CODE}}', sourceCode);
-
-            const response = await fetch('/api/audit-contract', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ address, network, code: sourceCode, prompt })
-            });
-
-            const data = await response.json();
-            if (!data.success) throw new Error(data.error);
-
-            return data;
-
-        } catch (error) {
-            console.error("Audit Service Failed:", error);
-            // Local Fallback on failure
-            const localFindings = analyzeSecurity(sourceCode || '');
-            return {
-                success: true,
-                audit: {
-                    name: 'Audit (Local Fallback)',
-                    address, network,
-                    code: sourceCode,
-                    findings: localFindings.findings,
-                    summary: { riskScore: 50, critical: 0, medium: localFindings.findings.length, low: 0 }
-                },
-                error: error.message
-            };
-        }
-    }
+  async upgradeExploit(code, testCode, logs) {
+    const data = await post('/api/upgrade-exploit', { code, testCode, logs });
+    return { success: true, code: data.code };
+  }
 };

@@ -5,7 +5,7 @@ import {
     Code2, Wallet, Database, AlertTriangle, Search, Flame
 } from 'lucide-react';
 import { cn } from '../lib/utils';
-import { NETWORKS } from '../data/mockData';
+import { NETWORKS } from '../lib/constants';
 
 // Helper for relative time since we don't have utils handy
 const formatTime = (ts) => {

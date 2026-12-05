@@ -7,6 +7,7 @@ import VulnerabilityPanel from './VulnerabilityPanel';
 import { supabase } from '../lib/supabase';
 import { cn } from '../lib/utils';
 import { auditService } from '../lib/auditService';
+import { computeConfirmedScore } from '../../shared/audit.js';
 
 const AuditPage = () => {
     const [inputMode, setInputMode] = useState('address'); // 'address' | 'manual'
@@ -34,6 +35,22 @@ const AuditPage = () => {
         });
     };
 
+    const applyEvidence = (vulnId, evidence, testCode) => {
+        setAuditResult(prev => {
+            if (!prev) return prev;
+            const findings = (prev.findings || []).map(f => f.id === vulnId ? {
+                ...f,
+                ...(testCode !== undefined ? { testCode } : {}),
+                ...(evidence ? { evidence, hypothesis: evidence.status !== 'CONFIRMED' } : {})
+            } : f);
+            return {
+                ...prev,
+                findings,
+                summary: { ...prev.summary, confirmedScore: computeConfirmedScore(findings) }
+            };
+        });
+    };
+
     const runAudit = async () => {
         if (inputMode === 'address' && !address.startsWith('0x')) {
             alert("Please enter a valid address");
@@ -49,14 +66,7 @@ const AuditPage = () => {
         setAuditResult(null);
 
         try {
-            addStep(`Initializing analysis for ${inputMode === 'address' ? address : 'manual code'}...`, 'done');
-
-            addStep("Fetching source code and metadata...");
-            // Simulate/Trigger API
-            // Use client-side service instead of API route to support local dev and "Allow public insert" policy
-            // Wait, we updated the server API, but this client calls auditService. 
-            // We should ensure auditService calls our API or mimics it correctly.
-            // Assuming auditService calls api/audit-contract or similar.
+            addStep(`Analizando ${inputMode === 'address' ? address : 'código manual'}...`, 'loading');
 
             const data = await auditService.performAudit({
                 address: inputMode === 'address' ? address : null,
@@ -65,23 +75,7 @@ const AuditPage = () => {
             });
 
             updateLastStep('done');
-            addStep("Running static analysis (Securify/Slither rules)...");
-
-            // Wait a bit to simulate processing
-            await new Promise(r => setTimeout(r, 1500));
-            updateLastStep('done');
-
-            addStep("Executing Semantic AI Review...");
-            await new Promise(r => setTimeout(r, 2000));
-            updateLastStep('done');
-
-            // data is already returned from auditService
-
-            if (data.success) {
-                setAuditResult(data.audit);
-            } else {
-                throw new Error(data.error || "Analysis failed");
-            }
+            setAuditResult(data.audit);
         } catch (err) {
             console.error(err);
             addStep(`Error: ${err.message}`, 'error');
@@ -251,10 +245,19 @@ const AuditPage = () => {
                         </div>
                     </div>
 
+                    <div className="col-span-12 flex items-center gap-2 px-4 py-2 rounded-lg border border-yellow-500/20 bg-yellow-500/5 text-[10px] font-mono uppercase tracking-widest text-yellow-500/90">
+                        <Info size={13} />
+                        Hallazgos = HIPÓTESIS de IA. El score es provisional. Ejecuta la prueba de cada finding para obtener evidencia real.
+                    </div>
+
                     {/* Left Panel: Score and Findings */}
                     <div className="col-span-3 space-y-6">
                         <div className="glass-card p-6">
-                            <RiskScoreBar score={auditResult.summary?.riskScore || 0} />
+                            <RiskScoreBar
+                                score={auditResult.riskScore || 0}
+                                basis={auditResult.summary?.riskScoreBasis}
+                                confirmed={auditResult.summary?.confirmedScore || 0}
+                            />
                         </div>
 
                         <div className="flex-1 overflow-hidden h-[calc(100%-140px)]">
@@ -263,6 +266,7 @@ const AuditPage = () => {
                                 onSelect={(v) => setSelectedVuln(v)}
                                 selectedId={selectedVuln?.id}
                                 contractCode={auditResult.code}
+                                onEvidence={applyEvidence}
                             />
                         </div>
                     </div>

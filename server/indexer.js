@@ -203,22 +203,32 @@ export class ContractIndexer {
         this.activeScans[network] = true;
         this.saveState();
 
-        // Use a interval-based polling if event-based is flaky on some networks
+        // Adaptive polling loop
         const scanLoop = async () => {
             let lastBlock = await provider.getBlockNumber();
+            console.log(`[${network}] Scan loop initialized at block ${lastBlock}`);
+            
             while (this.activeScans[network]) {
                 try {
                     const currentBlock = await provider.getBlockNumber();
+                    
                     if (currentBlock > lastBlock) {
-                        for (let b = lastBlock + 1; b <= currentBlock; b++) {
+                        // Ensure we don't scan too many blocks at once to avoid RPC rate limits
+                        const maxBatch = 10;
+                        const targetBlock = Math.min(currentBlock, lastBlock + maxBatch);
+                        
+                        for (let b = lastBlock + 1; b <= targetBlock; b++) {
                             await this.scanBlock(network, b);
                         }
-                        lastBlock = currentBlock;
+                        lastBlock = targetBlock;
                     }
                 } catch (e) {
                     console.error(`[${network}] Polling error:`, e.message);
                 }
-                await new Promise(r => setTimeout(r, 12000)); // Poll every 12s (avg block time)
+                
+                // Adaptive wait: wait less if we are behind, more if we are at the tip
+                const blockTime = network === 'Ethereum' ? 12000 : 2000;
+                await new Promise(r => setTimeout(r, blockTime));
             }
         };
 
