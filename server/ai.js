@@ -33,9 +33,16 @@ async function generate(system, user, jsonMode) {
     }
   });
   const prompt = system ? `SYSTEM INSTRUCTION:\n${system}\n\nUSER PROMPT:\n${user}` : user;
-  const result = await model.generateContent(prompt);
-  const response = await result.response;
-  return response.text();
+  try {
+    const result = await model.generateContent(prompt);
+    const response = await result.response;
+    return response.text();
+  } catch (e) {
+    if (/API key not valid|API_KEY_INVALID|permission denied|401|403/i.test(String(e.message || ''))) {
+      throw new Error('GEMINI_API_KEY inválida o sin permisos. Crea una clave en https://aistudio.google.com/apikey y actualízala en server/.env (local) o en las variables de Vercel.');
+    }
+    throw e;
+  }
 }
 
 function extractJson(text) {

@@ -1,26 +1,59 @@
-// Obtención de código verificado desde exploradores. Sin claves: rate limits; con clave: estable.
-const EXPLORERS = {
-  Ethereum: ['https://api.etherscan.io/api', 'ETHERSCAN_API_KEY'],
-  BSC: ['https://api.bscscan.com/api', 'BSCSCAN_API_KEY'],
-  Polygon: ['https://api.polygonscan.com/api', 'POLYGONSCAN_API_KEY'],
-  Base: ['https://api.basescan.org/api', 'BASESCAN_API_KEY'],
-  Arbitrum: ['https://api.arbiscan.io/api', 'ARBISCAN_API_KEY'],
-  Optimism: ['https://api-optimistic.etherscan.io/api', 'OPTIMISTIC_API_KEY'],
-  Avalanche: ['https://api.snowtrace.io/api', 'SNOWTRACE_API_KEY']
-};
+// Obtención de código verificado para TODAS las redes soportadas.
+// Etherscan V2: un solo endpoint + chainid. Las APIs v1 (api-optimistic.etherscan.io, etc.) ya no responden.
+import { getChain } from '../shared/chains.js';
+
+const V2_ENDPOINT = 'https://api.etherscan.io/v2/api';
+
+function apiKeyFor(chain) {
+  // Una sola clave sirve para todas las redes en V2. Las claves legacy se mantienen como fallback.
+  return process.env.ETHERSCAN_API_KEY
+    || process.env[`${chain.explorer.toUpperCase()}_API_KEY`]
+    || '';
+}
+
+export function buildExplorerUrl(address, network) {
+  const chain = getChain(network);
+  if (!chain) throw new Error(`Red no soportada: ${network}`);
+  const key = apiKeyFor(chain);
+  const params = new URLSearchParams({
+    chainid: String(chain.chainId),
+    module: 'contract',
+    action: 'getsourcecode',
+    address
+  });
+  if (key) params.set('apikey', key);
+  return `${V2_ENDPOINT}?${params.toString()}`;
+}
 
 export async function fetchSourceCode(address, network, depth = 0) {
-  const entry = EXPLORERS[network];
-  if (!entry || depth > 2) return null;
-  const [apiUrl, keyVar] = entry;
-  const key = process.env[keyVar] ? `&apikey=${process.env[keyVar]}` : '';
+  const chain = getChain(network);
+  if (!chain) throw new Error(`Red no soportada: ${network}. Redes: Ethereum, BSC, Polygon, Base, Arbitrum, Optimism.`);
+  if (depth > 2) return null;
+
+  if (!apiKeyFor(chain)) {
+    throw new Error('Falta ETHERSCAN_API_KEY: la búsqueda por dirección necesita una clave de explorador. Configúrala en Vercel/server/.env o pega el código manualmente.');
+  }
 
   try {
-    const response = await fetch(`${apiUrl}?module=contract&action=getsourcecode&address=${address}${key}`);
+    const response = await fetch(buildExplorerUrl(address, network));
     const data = await response.json();
-    if (data.status !== '1' || !data.result?.length) return null;
 
-    const info = data.result[0];
+    if (data.status !== '1') {
+      const detail = typeof data.result === 'string'
+        ? data.result
+        : (data.message || 'sin detalles');
+      if (/not verified/i.test(detail)) {
+        throw new Error(`El contrato ${address} no está verificado en ${network}. Pega el código manualmente.`);
+      }
+      if (/invalid api key|not ok/i.test(detail)) {
+        throw new Error(`ETHERSCAN_API_KEY inválida o sin cuota para ${network}. Revisa la clave.`);
+      }
+      throw new Error(`Explorador (${network}): ${detail}`);
+    }
+
+    const info = data.result?.[0];
+    if (!info) return null;
+
     if (info.Proxy === '1' && info.Implementation && info.Implementation !== address) {
       const impl = await fetchSourceCode(info.Implementation, network, depth + 1);
       if (impl) return `// PROXY -> ${info.Implementation}\n${impl}`;
@@ -39,7 +72,8 @@ export async function fetchSourceCode(address, network, depth = 0) {
     }
     return info.SourceCode;
   } catch (e) {
+    if (e.message.startsWith('Falta ETHERSCAN_API_KEY') || e.message.startsWith('El contrato') || e.message.startsWith('Explorador') || e.message.startsWith('ETHERSCAN_API_KEY')) throw e;
     console.warn('[source]', e.message);
-    return null;
+    throw new Error(`No se pudo consultar el explorador de ${network}: ${e.message}`);
   }
 }

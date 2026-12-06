@@ -1,27 +1,14 @@
 import { ethers } from 'ethers';
 import { supabase } from './supabase';
+import { CHAINS, NETWORK_NAMES } from '../../shared/chains.js';
 
-const RPC_CONFIG = {
-    'Ethereum': ['https://ethereum.publicnode.com', 'https://cloudflare-eth.com', 'https://eth.llamarpc.com'],
-    'BSC': ['https://bsc-dataseed.binance.org', 'https://rpc.ankr.com/bsc', 'https://binance.llamarpc.com'],
-    'Polygon': ['https://polygon-rpc.com', 'https://rpc.ankr.com/polygon', 'https://polygon.llamarpc.com', 'https://polygon.publicnode.com'],
-    'Base': ['https://mainnet.base.org', 'https://base.publicnode.com', 'https://base.llamarpc.com'],
-    'Arbitrum': ['https://arb1.arbitrum.io/rpc', 'https://arbitrum.publicnode.com', 'https://arbitrum.llamarpc.com'],
-    'Optimism': ['https://mainnet.optimism.io', 'https://optimism.publicnode.com', 'https://optimism.llamarpc.com']
-};
-
-const NETWORK_IDS = {
-    'Ethereum': 1, 'BSC': 56, 'Polygon': 137, 'Base': 8453, 'Arbitrum': 42161, 'Optimism': 10
-};
-
-const DEX_CONFIG = {
-    'Ethereum': { factory: '0x5C69bEe701ef814a2B6a3EDD4B1652CB9cc5aA6f', weth: '0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2', symbol: 'ETH' },
-    'BSC': { factory: '0xcA143Ce32Fe78f1f7019d7d551a6402fC5350c73', weth: '0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c', symbol: 'BNB' },
-    'Polygon': { factory: '0x5757371414417b8C6CAad45bAeF941aBc7d3Ab32', weth: '0x0d500B1d8E8eF31E21C99d1Db9A6444d3ADf1270', symbol: 'MATIC' },
-    'Base': { factory: '0x8909Dc15e46C4A96d16279053B9F26870F605850', weth: '0x4200000000000000000000000000000000000006', symbol: 'ETH' },
-    'Arbitrum': { factory: '0x1C232F01118CB8B424793ae03F870aa7D0ff7fFF', weth: '0x82aF49447D8a07e3bd95BD0d56f35241523fBab1', symbol: 'ETH' },
-    'Optimism': { factory: '0x1F98431c8aD98523631AE4a59f267346ea31F984', weth: '0x4200000000000000000000000000000000000006', symbol: 'ETH' }
-};
+const RPC_CONFIG = Object.fromEntries(NETWORK_NAMES.map(n => [n, CHAINS[n].rpc]));
+const NETWORK_IDS = Object.fromEntries(NETWORK_NAMES.map(n => [n, CHAINS[n].chainId]));
+const DEX_CONFIG = Object.fromEntries(NETWORK_NAMES.map(n => [n, {
+    factory: CHAINS[n].factory,
+    weth: CHAINS[n].wrapped,
+    symbol: CHAINS[n].native
+}]));
 
 const SIGNATURES = {
     SELFDESTRUCT: 'ff',

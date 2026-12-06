@@ -17,7 +17,7 @@ const fail = (res, status, error) => res.status(status).json({ success: false, e
 // ---------- Estado y radar ----------
 
 app.get('/api/health', (_req, res) => {
-  res.json({ ok: true, aiProvider: 'gemini', aiConfigured: hasKey(), model: MODEL, timestamp: new Date().toISOString() });
+  res.json({ ok: true, aiProvider: 'gemini', aiKeyPresent: hasKey(), aiKeyValidated: false, model: MODEL, timestamp: new Date().toISOString() });
 });
 
 app.get('/api/status', (_req, res) => res.json(indexer.getStatus()));

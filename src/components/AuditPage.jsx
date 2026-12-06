@@ -8,6 +8,7 @@ import { supabase } from '../lib/supabase';
 import { cn } from '../lib/utils';
 import { auditService } from '../lib/auditService';
 import { computeConfirmedScore } from '../../shared/audit.js';
+import { NETWORK_NAMES } from '../../shared/chains.js';
 
 const AuditPage = () => {
     const [inputMode, setInputMode] = useState('address'); // 'address' | 'manual'
@@ -19,7 +20,7 @@ const AuditPage = () => {
     const [selectedVuln, setSelectedVuln] = useState(null);
     const [analysisSteps, setAnalysisSteps] = useState([]);
 
-    const NETWORKS = ['Ethereum', 'BSC', 'Polygon', 'Base', 'Arbitrum', 'Optimism'];
+    const NETWORKS = NETWORK_NAMES;
 
     const addStep = (msg, status = 'loading') => {
         setAnalysisSteps(prev => [...prev, { id: Date.now(), msg, status }]);

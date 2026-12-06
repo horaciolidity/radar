@@ -1,42 +1,11 @@
 import { ethers } from 'ethers';
 import { supabase } from './supabase';
+import { CHAINS, NETWORK_NAMES } from '../../shared/chains.js';
 
-const RPC_CONFIG = {
-    'Ethereum': ['https://cloudflare-eth.com', 'https://ethereum.publicnode.com', 'https://eth.llamarpc.com', 'https://eth.drpc.org'],
-    'BSC': ['https://binance.llamarpc.com', 'https://bsc-dataseed.binance.org', 'https://rpc.ankr.com/bsc'],
-    'Polygon': ['https://polygon.llamarpc.com', 'https://polygon-rpc.com', 'https://polygon.publicnode.com', 'https://rpc.ankr.com/polygon'],
-    'Base': ['https://mainnet.base.org', 'https://base.publicnode.com', 'https://base.llamarpc.com'],
-    'Arbitrum': ['https://arbitrum.llamarpc.com', 'https://arb1.arbitrum.io/rpc', 'https://arbitrum.publicnode.com'],
-    'Optimism': ['https://mainnet.optimism.io', 'https://optimism.publicnode.com', 'https://optimism.llamarpc.com']
-};
-
-const NETWORK_IDS = {
-    'Ethereum': 1,
-    'BSC': 56,
-    'Polygon': 137,
-    'Base': 8453,
-    'Arbitrum': 42161,
-    'Optimism': 10
-};
-
-const NATIVE_TICKERS = {
-    'Ethereum': 'ethereum',
-    'BSC': 'binancecoin',
-    'Polygon': 'matic-network',
-    'Base': 'ethereum',
-    'Arbitrum': 'ethereum',
-    'Optimism': 'ethereum'
-};
-
-// Fallback prices in case Coingecko fails
-const FALLBACK_PRICES = {
-    'Ethereum': 2300,
-    'BSC': 600,
-    'Polygon': 0.40,
-    'Base': 2300,
-    'Arbitrum': 2300,
-    'Optimism': 2300
-};
+const RPC_CONFIG = Object.fromEntries(NETWORK_NAMES.map(n => [n, CHAINS[n].rpc]));
+const NETWORK_IDS = Object.fromEntries(NETWORK_NAMES.map(n => [n, CHAINS[n].chainId]));
+const NATIVE_TICKERS = Object.fromEntries(NETWORK_NAMES.map(n => [n, CHAINS[n].coingecko]));
+const FALLBACK_PRICES = Object.fromEntries(NETWORK_NAMES.map(n => [n, CHAINS[n].fallbackPrice]));
 
 class WalletManager {
     constructor() {

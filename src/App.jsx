@@ -9,6 +9,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { supabase } from './lib/supabase';
 import { contractManager } from './lib/contractManager';
 import { cn } from './lib/utils';
+import { NETWORK_NAMES } from '../shared/chains.js';
 import WalletRadar from './components/WalletRadar';
 import AuditPage from './components/AuditPage';
 
@@ -25,7 +26,7 @@ function App() {
   const [viewMode, setViewMode] = useState('grid');
   const [scanStatus, setScanStatus] = useState({
     activeScans: {},
-    availableNetworks: ['Ethereum', 'BSC', 'Polygon', 'Base', 'Arbitrum', 'Optimism']
+    availableNetworks: NETWORK_NAMES
   });
   const [isLoading, setIsLoading] = useState(true);
   const [account, setAccount] = useState(null);
@@ -111,8 +112,12 @@ function App() {
 
   const handleSearch = async (address) => {
     if (!address.startsWith('0x')) return;
-    const result = await contractManager.findAndAnalyze(address, activeFilters.network !== 'all' ? activeFilters.network : 'Ethereum');
-    if (result) fetchContracts();
+    const networks = activeFilters.network !== 'all' ? [activeFilters.network] : NETWORK_NAMES;
+    for (const network of networks) {
+      const result = await contractManager.findAndAnalyze(address, network);
+      if (result) { fetchContracts(); return; }
+    }
+    alert('No se encontró contrato con esa dirección en ninguna red soportada.');
   };
 
   const toggleFilter = (type, value) => {

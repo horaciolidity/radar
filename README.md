@@ -24,6 +24,17 @@ npm run dev           # http://localhost:5173, /api se proxea al backend
 
 Sin `GEMINI_API_KEY` el auditor devuelve un error explícito: **no inventa hallazgos**.
 
+### Redes soportadas
+
+Ethereum (1), BSC (56), Polygon (137), Base (8453), Arbitrum (42161) y Optimism (10).
+La lista única está en `shared/chains.js`; la UI, el radar y el backend la usan todos.
+
+Para **buscar por dirección** en cualquiera de esas redes hace falta `ETHERSCAN_API_KEY`
+(una sola clave sirve para todas, porque se usa el endpoint V2 con `chainid`). Ponla en
+`server/.env` para local y en las variables de Vercel para producción. Sin clave, el
+auditor avisa y puedes pegar el Solidity manualmente. Las APIs v1 (`api-optimistic...`)
+ya no se usan: no responden.
+
 ## Pruebas de contratos
 
 ```bash
