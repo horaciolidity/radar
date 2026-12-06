@@ -19,6 +19,26 @@ const FOUNDRY_TOML = [
   ''
 ].join('\n');
 
+// Cheatcodes de Foundry sin forge-std: se llaman a la dirección canónica delVm.
+// Permite que un PoC generado use vm.prank/startPrank sin dependencias externas.
+const RADAR_HELPERS = `// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.20;
+
+interface Vm {
+    function prank(address) external;
+    function startPrank(address) external;
+    function stopPrank() external;
+    function deal(address, uint256) external;
+    function etch(address, bytes calldata) external;
+    function warp(uint256) external;
+    function roll(uint256) external;
+}
+
+Vm constant vm = Vm(0x7109709ECfa91a80626fF3989D68f67F5b1DD12D);
+
+contract TestCtl {}
+`;
+
 function base(status, extra = {}) {
   return {
     schema: 'radar.evidence/1',
@@ -29,7 +49,7 @@ function base(status, extra = {}) {
   };
 }
 
-function analyzeRun({ r, command, forgeVersion, extra = {} }) {
+function analyzeRun({ r, command, forgeVersion, testCode, extra = {} }) {
   const logs = `${r.stdout || ''}\n${r.stderr || ''}`.replace(ANSI, '').trim().slice(0, 30000);
   const pass = new Set();
   const fail = new Set();
@@ -46,6 +66,7 @@ function analyzeRun({ r, command, forgeVersion, extra = {} }) {
     tests: { passed: pass.size, failed: fail.size },
     logs,
     logFingerprint: fingerprint(logs),
+    testCode: String(testCode || '').slice(0, 10000),
     verdict: testPassed
       ? 'PoC ejecutado con éxito: el comportamiento inseguro fue reproducido.'
       : 'La prueba no pasó; la hipótesis NO queda confirmada.',
@@ -53,7 +74,7 @@ function analyzeRun({ r, command, forgeVersion, extra = {} }) {
   });
 }
 
-function execute(dir, forge, args, extra) {
+function execute(dir, forge, args, extra, testCode) {
   const command = `${forge.bin} test --root "${dir}" ${args.slice(2).join(' ')}`.trim();
   const r = spawnSync(forge.bin, args, {
     cwd: dir,
@@ -70,7 +91,7 @@ function execute(dir, forge, args, extra) {
       ...extra
     });
   }
-  return analyzeRun({ r, command, forgeVersion: forge.version, extra });
+  return analyzeRun({ r, command, forgeVersion: forge.version, testCode, extra });
 }
 
 function cleanTestCode(testCode) {
@@ -100,17 +121,19 @@ export function verifyExploit({ code, testCode }) {
   mkdirSync(join(dir, 'src'));
   mkdirSync(join(dir, 'test'));
   writeFileSync(join(dir, 'foundry.toml'), FOUNDRY_TOML);
+  writeFileSync(join(dir, 'src', 'RadarHelpers.sol'), RADAR_HELPERS);
   let source = String(code || '').slice(0, 200000);
   if (!/pragma\s+solidity/m.test(source)) source = `pragma solidity ^0.8.20;\n${source}`;
   let test = cleanTest;
-  if (!/^\s*import\s/m.test(test) && /\bTarget\b/.test(test)) {
-    test = `import "../src/Target.sol";\n${test}`;
-  }
+  const imports = [];
+  if (!/^\s*import\s/m.test(test) && /\bTarget\b/.test(test)) imports.push('import "../src/Target.sol";');
+  if (/\bvm\.|\bTestCtl\b/.test(test)) imports.push('import "../src/RadarHelpers.sol";');
+  test = [...imports, test].join('\n');
   writeFileSync(join(dir, 'src', 'Target.sol'), source);
   writeFileSync(join(dir, 'test', 'Exploit.t.sol'), test);
 
   try {
-    return execute(dir, forge, ['test', '--root', dir, '-vv'], {});
+    return execute(dir, forge, ['test', '--root', dir, '-vv'], {}, test);
   } finally {
     try { rmSync(dir, { recursive: true, force: true }); } catch { /* ignore */ }
   }
@@ -127,7 +150,7 @@ async function rpcCall(url, method, params) {
   return data.result;
 }
 
-export async function verifyDeployed({ address, network, testCode, blockNumber, rpcUrl }) {
+export async function verifyDeployed({ address, network, code, testCode, blockNumber, rpcUrl }) {
   const chain = getChain(network);
   if (!chain) {
     return base('ERROR', { logs: `Red no soportada: ${network}`, verdict: 'Sin red válida no se puede hacer fork.' });
@@ -140,6 +163,18 @@ export async function verifyDeployed({ address, network, testCode, blockNumber, 
 
   if (!cleanTest || /NOT_EXPLOTABLE/i.test(cleanTest)) {
     return base('NOT_EXPLOTABLE', { logs: 'Sin test ejecutable.', verdict: 'No se confirma nada.' });
+  }
+
+  // Un PoC de fork debe atacar el bytecode desplegado, no una copia local.
+  const source = String(code || '').slice(0, 200000);
+  const sourceNames = [...source.matchAll(/\bcontract\s+(\w+)/g)].map(m => m[1]);
+  const deploysSource = sourceNames.some(n => new RegExp(`\\bnew\\s+${n}\\s*\\(`).test(cleanTest));
+  if (deploysSource) {
+    return base('INVALID_TEST', {
+      logs: 'El PoC despliega una copia del contrato con new <Contrato>(). En modo fork debe adjuntarse a la dirección desplegada con una interfaz.',
+      testCode: cleanTest.slice(0, 10000),
+      verdict: 'Prueba rechazada: no demuestra nada sobre el bytecode en chain.'
+    });
   }
 
   let url;
@@ -181,9 +216,19 @@ export async function verifyDeployed({ address, network, testCode, blockNumber, 
   }
 
   const dir = mkdtempSync(join(tmpdir(), 'radar-fork-'));
+  mkdirSync(join(dir, 'src'));
   mkdirSync(join(dir, 'test'));
   writeFileSync(join(dir, 'foundry.toml'), FOUNDRY_TOML);
-  writeFileSync(join(dir, 'test', 'Exploit.t.sol'), cleanTest);
+  writeFileSync(join(dir, 'src', 'RadarHelpers.sol'), RADAR_HELPERS);
+  let sourceFile = source;
+  if (sourceFile && !/pragma\s+solidity/m.test(sourceFile)) sourceFile = `pragma solidity ^0.8.20;\n${sourceFile}`;
+  if (sourceFile) writeFileSync(join(dir, 'src', 'Source.sol'), sourceFile);
+
+  const imports = [];
+  if (/\bvm\.|\bTestCtl\b/.test(cleanTest)) imports.push('import "../src/RadarHelpers.sol";');
+  if (sourceNames.some(n => new RegExp(`\\b${n}\\b`).test(cleanTest))) imports.push('import "../src/Source.sol";');
+  const test = [...imports, cleanTest].join('\n');
+  writeFileSync(join(dir, 'test', 'Exploit.t.sol'), test);
 
   const fork = {
     network,
@@ -200,7 +245,7 @@ export async function verifyDeployed({ address, network, testCode, blockNumber, 
       'test', '--root', dir, '-vv',
       '--fork-url', url,
       '--fork-block-number', String(block)
-    ], { fork });
+    ], { fork }, test);
   } finally {
     try { rmSync(dir, { recursive: true, force: true }); } catch { /* ignore */ }
   }

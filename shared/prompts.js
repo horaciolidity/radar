@@ -84,9 +84,10 @@ OUTPUT: ONE valid JSON object ONLY:
 }
 
 HARD RULES:
-- DO NOT deploy with "new Target()". Attach to the deployed address: ITarget t = ITarget(payable(TARGET_ADDRESS));
-- Define your own minimal interface inside the test file (e.g. interface ITarget { ... }). NO imports at all, no forge-std.
-- Use native assert(). Function MUST be named exactly: testExploit.
+- ABSOLUTELY DO NOT DEPLOY a copy with "new <Contract>()". That would not test the deployed bytecode and the test will be REJECTED. Attach with: ITarget t = ITarget(payable(TARGET_ADDRESS));
+- Define your own minimal interface inside the test file (e.g. interface ITarget { ... }). No forge-std imports.
+- A helper is already available: you may use vm.prank / vm.startPrank / vm.stopPrank / vm.deal without importing anything.
+- Use native assert(). Function MUST be named exactly: testExploit. Do not invent base contracts like TestCtl.
 - Assert real economic impact (balance changes, funds drained, tokens minted).
 - The deployed contract's source is not in the local project; only the interface you write exists.
 - If an unprivileged attacker cannot produce real impact, set external.possible=false, code=null and explain why in reason.

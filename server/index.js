@@ -125,11 +125,11 @@ app.post('/api/upgrade-exploit', async (req, res) => {
 
 // Verificación sobre bytecode en chain, con bloque fijado.
 app.post('/api/verify-deployed', async (req, res) => {
-  const { address, network, testCode, blockNumber, rpcUrl } = req.body || {};
+  const { address, network, code, testCode, blockNumber, rpcUrl } = req.body || {};
   if (!address || !network || !testCode) {
     return fail(res, 400, 'address, network y testCode son obligatorios');
   }
-  const evidence = await verifyDeployed({ address, network, testCode, blockNumber, rpcUrl });
+  const evidence = await verifyDeployed({ address, network, code, testCode, blockNumber, rpcUrl });
   res.json({ success: true, evidence });
 });
 

@@ -54,8 +54,8 @@ export const auditService = {
     return data.poc;
   },
 
-  async verifyDeployed({ address, network, testCode, blockNumber }) {
-    const data = await post('/api/verify-deployed', { address, network, testCode, blockNumber });
+  async verifyDeployed({ address, network, code, testCode, blockNumber }) {
+    const data = await post('/api/verify-deployed', { address, network, code, testCode, blockNumber });
     return data.evidence;
   },
 
