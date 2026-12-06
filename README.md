@@ -51,3 +51,26 @@ Requiere Foundry. Detalles en `harness/README.md`.
 3. El score provisional de la IA se muestra como tal; el score confirmado se calcula
    únicamente con hallazgos ejecutados.
 4. Si la herramienta no está disponible, el estado es `TOOL_UNAVAILABLE`, nunca "verificado".
+
+## Tipos de veredicto
+
+| Estado | Significado |
+|---|---|
+| `CONFIRMED` (externo) | Un actor sin privilegios produjo ganancia real. `forge test` salió con exit 0. |
+| `CONFIRMADO · RUTA PRIVILEGIADA` | El impacto se reproduce **si se compromete la clave owner/admin**. No es un exploit externo. |
+| `NO CONFIRMADO` | El test se ejecutó y falló: la hipótesis no se sostuvo. |
+| `NO EXPLOTABLE (hipótesis)` | La IA no encontró ruta externa; muestra la razón técnica y, si aplica, el PoC privilegiado. |
+| `TOOL_UNAVAILABLE` | Sin Foundry o sin ejecución: **nunca** cuenta como verde. |
+
+`/api/health` reporta `aiKeyPresent` pero no valida la clave: una clave inválida se detecta
+al primer uso y devuelve un error explícito.
+
+## Antes de invertir dinero
+
+Esta herramienta es una **compuerta**, no una garantía. Para decidir con fondos reales:
+
+1. Verificar contra **bytecode desplegado** (fork a un bloque fijado), no solo contra el código pegado.
+2. Correr invariantes con fuzz (`--fuzz-runs`), no un único test determinista.
+3. Añadir análisis estático (Slither/Aderyn) como señal separada, nunca como veredicto.
+4. Exigir revisión humana de los PoC `CONFIRMED` y commit + hash de logs en la evidencia.
+5. Para montos grandes, auditoría externa independiente. Un audit automático no sustituye una firma humana.

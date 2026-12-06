@@ -38,7 +38,10 @@ export const auditService = {
 
   async generateExploit(code, finding) {
     const data = await post('/api/generate-exploit', { code, finding });
-    return { success: true, code: data.code, note: data.note };
+    const legacy = data.code
+      ? { external: { possible: true, code: data.code, reason: '' }, privileged: { code: null, reason: '' } }
+      : { external: { possible: false, code: null, reason: 'Sin PoC generado.' }, privileged: { code: null, reason: '' } };
+    return { success: true, poc: data.poc || legacy, note: data.note };
   },
 
   async verifyExploit(code, testCode) {

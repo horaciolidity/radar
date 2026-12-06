@@ -74,13 +74,47 @@ export async function runAudit({ code, address, network }) {
   });
 }
 
+function cleanCode(value) {
+  if (typeof value !== 'string') return null;
+  const code = value.replace(/```(?:solidity|json)?\s*/gi, '').replace(/```/g, '').trim();
+  return /function\s+testExploit|contract\s+\w+/.test(code) ? code.slice(0, 20000) : null;
+}
+
+function parsePoc(text) {
+  const clean = String(text || '').replace(/```(?:solidity|json)?\s*/gi, '').replace(/```/g, '').trim();
+  const jsonStart = clean.indexOf('{');
+  if (jsonStart >= 0) {
+    try {
+      const parsed = JSON.parse(clean.slice(jsonStart, clean.lastIndexOf('}') + 1));
+      const ext = parsed.external || {};
+      const priv = parsed.privileged || {};
+      return {
+        external: {
+          possible: !!ext.possible,
+          code: cleanCode(ext.code),
+          reason: String(ext.reason || '').slice(0, 1000)
+        },
+        privileged: {
+          code: cleanCode(priv.code),
+          reason: String(priv.reason || '').slice(0, 1000)
+        }
+      };
+    } catch { /* respuesta no-JSON: se maneja abajo */ }
+  }
+  if (/NOT_EXPLOTABLE/i.test(clean)) {
+    return {
+      external: { possible: false, code: null, reason: clean.slice(0, 1000) },
+      privileged: { code: null, reason: '' }
+    };
+  }
+  return {
+    external: { possible: true, code: cleanCode(clean), reason: '' },
+    privileged: { code: null, reason: '' }
+  };
+}
+
 export async function runExploit({ code, finding }) {
-  const text = await generate(null, buildExploitPrompt(code, finding), false);
-  return String(text || '')
-    .replace(/```(?:solidity)?\s*/gi, '')
-    .replace(/```/g, '')
-    .trim()
-    .slice(0, 20000);
+  return parsePoc(await generate(null, buildExploitPrompt(code, finding), false));
 }
 
 export async function runUpgrade({ code, testCode, logs }) {

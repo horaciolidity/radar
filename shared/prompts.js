@@ -41,17 +41,33 @@ ${JSON.stringify(AUDIT_JSON_SCHEMA, null, 2)}`;
 
 export const EXPLOIT_PROMPT = `ROLE: Security test author (TDD for smart contracts).
 
-Write ONE Foundry test function that demonstrates the reported hypothesis.
+OUTPUT: ONE valid JSON object ONLY. No markdown, no prose outside the JSON.
 
-RULES:
-- Output Solidity code ONLY. No markdown, no explanation.
-- Target contract MUST be named Target (it lives in src/Target.sol).
-- The ONLY permitted import is: import "../src/Target.sol";  — never forge-std or any other library.
-- Use plain Solidity assert() for checks.
-- Function MUST be named exactly: testExploit
-- Set up state in the test itself. Use payable constructor or receive() if ETH is needed.
-- Assert the economic effect: attacker balance increases or victim balance decreases.
-- If the hypothesis is not demonstrable without owner/admin privileges, output exactly: NOT_EXPLOTABLE
+FORMAT:
+{
+  "external": {
+    "possible": true | false,
+    "code": "complete Solidity test file, or null",
+    "reason": "if not possible: the EXACT technical precondition that blocks a real external exploit"
+  },
+  "privileged": {
+    "code": "complete Solidity test file, or null",
+    "reason": "which role/key must be compromised for the impact to happen"
+  }
+}
+
+RULES FOR BOTH CODE FIELDS:
+- Target contract is named Target and lives in src/Target.sol.
+- The ONLY permitted import is: import "../src/Target.sol"; — never forge-std or other libraries.
+- Use native Solidity assert() only. Function MUST be named exactly: testExploit.
+- The test contract itself can be the owner if it deploys Target; use that to demonstrate privileged impact without cheatcodes.
+- Assert a real economic effect: balance changes, funds drained, or minted tokens.
+
+EXTERNAL: attacker is an unprivileged third party, works without special permissions.
+If impossible, set possible=false, code=null, and explain the blocker in reason. Do NOT invent an external exploit.
+
+PRIVILEGED: demonstrate the SAME impact assuming a privileged role is held.
+First line of code MUST be: // PRIVILEGED PATH - requires owner/admin key, NOT an external exploit
 
 HYPOTHESIS:
 {{FINDING_JSON}}
@@ -60,7 +76,7 @@ TARGET CONTRACT:
 {{CODE}}`;
 
 export const UPGRADE_EXPLOIT_PROMPT = `ROLE: Security test author. Improve the failing Foundry test.
-Output Solidity code ONLY, no markdown. Keep function name testExploit and Target as the contract name. The ONLY permitted import is: import "../src/Target.sol";
+Output Solidity code ONLY, no markdown. Keep function name testExploit and Target as the contract name. The ONLY permitted import is: import "../src/Target.sol";. If the original code starts with "// PRIVILEGED PATH", keep that first line unchanged.
 Use real balance assertions (before vs after) and required callbacks (receive/fallback) where needed.
 
 FAILING TEST AND REAL EXECUTION LOGS:

@@ -4,8 +4,10 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 
 const ANSI = /\x1B\[[0-9;]*m/g;
+let cached = null;
 
 export function findForge(explicit) {
+  if (cached && !explicit) return cached;
   const candidates = [
     explicit,
     process.env.FORGE_BIN,
@@ -18,11 +20,12 @@ export function findForge(explicit) {
       const r = spawnSync(bin, ['--version'], {
         encoding: 'utf8',
         shell: process.platform === 'win32',
-        timeout: 10000
+        timeout: 30000
       });
       const out = String(r.stdout || '').replace(ANSI, '');
       if (!r.error && r.status === 0 && /forge/i.test(out)) {
-        return { bin, version: out.trim().split('\n')[0] || 'unknown' };
+        cached = { bin, version: out.trim().split('\n')[0] || 'unknown' };
+        return cached;
       }
     } catch { /* probar el siguiente candidato */ }
   }

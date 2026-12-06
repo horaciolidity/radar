@@ -36,12 +36,13 @@ const AuditPage = () => {
         });
     };
 
-    const applyEvidence = (vulnId, evidence, testCode) => {
+    const applyEvidence = (vulnId, evidence, testCode, poc) => {
         setAuditResult(prev => {
             if (!prev) return prev;
             const findings = (prev.findings || []).map(f => f.id === vulnId ? {
                 ...f,
                 ...(testCode !== undefined ? { testCode } : {}),
+                ...(poc ? { poc } : {}),
                 ...(evidence ? { evidence, hypothesis: evidence.status !== 'CONFIRMED' } : {})
             } : f);
             return {

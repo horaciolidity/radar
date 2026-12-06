@@ -78,8 +78,13 @@ app.post('/api/generate-exploit', async (req, res) => {
     if (!hasKey()) return fail(res, 503, 'GEMINI_API_KEY no configurada en server/.env');
     if (!code || !finding) return fail(res, 400, 'code y finding son obligatorios');
 
-    const testCode = await runExploit({ code, finding });
-    res.json({ success: true, code: testCode, note: 'HIPÓTESIS: ejecuta la prueba antes de afirmar explotabilidad.' });
+    const poc = await runExploit({ code, finding });
+    res.json({
+      success: true,
+      poc,
+      code: poc.external.code || poc.privileged.code,
+      note: 'HIPÓTESIS: ejecuta la prueba antes de afirmar explotabilidad.'
+    });
   } catch (e) {
     fail(res, 500, e.message);
   }
