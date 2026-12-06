@@ -99,15 +99,26 @@ DEPLOYED ADDRESS: {{ADDRESS}}
 HYPOTHESIS:
 {{FINDING_JSON}}
 
-SOURCE CODE (reference only, for ABI/behavior):
+SOURCE (function signatures only — define your own interface, never import source files):
 {{CODE}}`;
+
+// En fork no hace falta el código completo: solo firmas. Así la IA no intenta
+// importar un proyecto multi-archivo que el sandbox no puede compilar.
+export function summarizeSource(code = '') {
+  return String(code)
+    .split('\n')
+    .map(l => l.trim())
+    .filter(l => /^(contract|interface|library)\s+\w+/.test(l) || /^\s*function\s+\w+/.test(l))
+    .slice(0, 200)
+    .join('\n');
+}
 
 export function buildForkExploitPrompt(code, finding, address, network) {
   return FORK_EXPLOIT_PROMPT
     .replace('{{NETWORK}}', network)
     .replace('{{ADDRESS}}', address)
     .replace('{{FINDING_JSON}}', JSON.stringify(finding, null, 2))
-    .replace('{{CODE}}', code);
+    .replace('{{CODE}}', summarizeSource(code));
 }
 
 export const UPGRADE_EXPLOIT_PROMPT = `ROLE: Security test author. Improve the failing Foundry test.

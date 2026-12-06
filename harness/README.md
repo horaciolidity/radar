@@ -45,6 +45,27 @@ Un `2` **nunca** se trata como éxito: evita el falso verde por falta de herrami
 4. **Verde**: el mismo test pasa. Queda evidencia con hash de logs y commit.
 5. **CI**: `npm run test:contracts` con exit 1 bloquea el merge.
 
+## Contratos multi-archivo (OpenZeppelin, proxys, solc antiguo)
+
+El sandbox de un solo archivo **no puede** compilar código con imports externos
+(`@openzeppelin/...`, `./FiatTokenV2.sol`) ni versiones de solc antiguas (`=0.6.12`).
+En ese caso el veredicto es `COMPILE_DEPS_MISSING`, nunca `CONFIRMED` ni un
+`NO CONFIRMADO` engañoso.
+
+Para auditarlos de verdad, configura la ruta a **tu proyecto Foundry** en `server/.env`:
+
+```
+CONTRACT_PROJECT=C:\ruta\a\tu\repo-foundry
+```
+
+El repo debe tener `foundry.toml` y las dependencias instaladas (`forge install`).
+Entonces los PoC se escriben en `test/RadarGeneratedExploit.t.sol`, se ejecutan con
+los remappings y el compilador de tu proyecto, y se borran al terminar. Si ya existe
+ese archivo, la herramienta se niega a sobrescribirlo.
+
+Para el modo fork, aunque no tengas el repo, el PoC se genera solo con **firmas de
+funciones** y una interfaz propia: no intenta importar el proyecto.
+
 ## Verificación sobre bytecode desplegado (fork multi-red)
 
 El modo fork **no despliega una copia**: adjunta el PoC a la dirección real y corre

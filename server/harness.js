@@ -1,8 +1,8 @@
 // Ejecución REAL de Foundry en un directorio temporal. Sin IA en el veredicto.
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join, relative, resolve } from 'node:path';
 import { fingerprint } from '../shared/audit.js';
 import { findForge } from '../shared/forge.js';
 import { getChain } from '../shared/chains.js';
@@ -59,7 +59,8 @@ function analyzeRun({ r, command, forgeVersion, testCode, extra = {} }) {
     (m[1].startsWith('PASS') ? pass : fail).add(m[2]);
   }
   const testPassed = r.status === 0 && pass.size > 0 && fail.size === 0 && /\[PASS[^\]]*\].*testExploit/.test(logs);
-  return base(testPassed ? 'CONFIRMED' : 'NOT_CONFIRMED', {
+  const depsMissing = /Unable to resolve imports|No compiler version exists|No matching compiler|ParserError/i.test(logs);
+  return base(testPassed ? 'CONFIRMED' : depsMissing ? 'COMPILE_DEPS_MISSING' : 'NOT_CONFIRMED', {
     command,
     forgeVersion,
     exitCode: r.status,
@@ -69,7 +70,9 @@ function analyzeRun({ r, command, forgeVersion, testCode, extra = {} }) {
     testCode: String(testCode || '').slice(0, 10000),
     verdict: testPassed
       ? 'PoC ejecutado con éxito: el comportamiento inseguro fue reproducido.'
-      : 'La prueba no pasó; la hipótesis NO queda confirmada.',
+      : depsMissing
+        ? 'El sandbox no puede compilar este contrato (imports o versión de solc). No se emite veredicto. Usa tu proyecto Foundry local con CONTRACT_PROJECT o prueba el fork con interfaz propia.'
+        : 'La prueba no pasó; la hipótesis NO queda confirmada.',
     ...extra
   });
 }
@@ -92,6 +95,58 @@ function execute(dir, forge, args, extra, testCode) {
     });
   }
   return analyzeRun({ r, command, forgeVersion: forge.version, testCode, extra });
+}
+
+// Si el usuario configura CONTRACT_PROJECT, los PoC se ejecutan en su repo real
+// (con foundry.toml, lib/ y remappings), en vez de un sandbox de un solo archivo.
+function localProject() {
+  if (!process.env.CONTRACT_PROJECT) return null;
+  const root = resolve(process.env.CONTRACT_PROJECT);
+  return existsSync(join(root, 'foundry.toml')) ? root : null;
+}
+
+function findSourceFile(root, contractName) {
+  for (const folder of ['src', 'contracts']) {
+    const base = join(root, folder);
+    if (!existsSync(base)) continue;
+    const stack = [base];
+    while (stack.length) {
+      const current = stack.pop();
+      for (const entry of readdirSync(current, { withFileTypes: true })) {
+        const full = join(current, entry.name);
+        if (entry.isDirectory()) stack.push(full);
+        else if (entry.name.endsWith('.sol')) {
+          try {
+            if (new RegExp(`\\b(contract|interface|library)\\s+${contractName}\\b`).test(readFileSync(full, 'utf8'))) return full;
+          } catch { /* archivo ilegible, se ignora */ }
+        }
+      }
+    }
+  }
+  return null;
+}
+
+function prepareTestFile(root, testCode, sourceNames, useProject) {
+  const testFile = useProject
+    ? join(root, 'test', 'RadarGeneratedExploit.t.sol')
+    : join(root, 'test', 'Exploit.t.sol');
+  if (useProject && existsSync(testFile)) {
+    throw new Error(`Ya existe ${testFile}. Bórralo antes de generar otro PoC.`);
+  }
+  const imports = [];
+  if (useProject) {
+    for (const name of sourceNames) {
+      const found = findSourceFile(root, name);
+      if (found) imports.push(`import "${relative(dirname(testFile), found).replace(/\\/g, '/')}";`);
+    }
+  } else {
+    if (!/^\s*import\s/m.test(testCode) && /\bTarget\b/.test(testCode)) imports.push('import "../src/Target.sol";');
+    if (/\bvm\.|\bTestCtl\b/.test(testCode)) imports.push('import "../src/RadarHelpers.sol";');
+    if (sourceNames.length) imports.push('import "../src/Source.sol";');
+  }
+  const finalCode = [...imports, testCode].join('\n');
+  writeFileSync(testFile, finalCode);
+  return { testFile, finalCode };
 }
 
 function cleanTestCode(testCode) {
@@ -117,25 +172,36 @@ export function verifyExploit({ code, testCode }) {
     });
   }
 
-  const dir = mkdtempSync(join(tmpdir(), 'radar-harness-'));
-  mkdirSync(join(dir, 'src'));
-  mkdirSync(join(dir, 'test'));
-  writeFileSync(join(dir, 'foundry.toml'), FOUNDRY_TOML);
-  writeFileSync(join(dir, 'src', 'RadarHelpers.sol'), RADAR_HELPERS);
-  let source = String(code || '').slice(0, 200000);
-  if (!/pragma\s+solidity/m.test(source)) source = `pragma solidity ^0.8.20;\n${source}`;
-  let test = cleanTest;
-  const imports = [];
-  if (!/^\s*import\s/m.test(test) && /\bTarget\b/.test(test)) imports.push('import "../src/Target.sol";');
-  if (/\bvm\.|\bTestCtl\b/.test(test)) imports.push('import "../src/RadarHelpers.sol";');
-  test = [...imports, test].join('\n');
-  writeFileSync(join(dir, 'src', 'Target.sol'), source);
-  writeFileSync(join(dir, 'test', 'Exploit.t.sol'), test);
+  const project = localProject();
+  const useProject = !!project;
+  const dir = useProject ? project : mkdtempSync(join(tmpdir(), 'radar-harness-'));
+  mkdirSync(join(dir, 'test'), { recursive: true });
+  if (!useProject) {
+    mkdirSync(join(dir, 'src'));
+    writeFileSync(join(dir, 'foundry.toml'), FOUNDRY_TOML);
+    writeFileSync(join(dir, 'src', 'RadarHelpers.sol'), RADAR_HELPERS);
+    let source = String(code || '').slice(0, 200000);
+    if (!/pragma\s+solidity/m.test(source)) source = `pragma solidity ^0.8.20;\n${source}`;
+    writeFileSync(join(dir, 'src', 'Target.sol'), source);
+  }
+  const sourceNames = [...String(code || '').matchAll(/\bcontract\s+(\w+)/g)].map(m => m[1]);
+  const testBody = cleanTest.replace(/^\s*import\s+["']\.\.\/src\/Target\.sol["']\s*;\s*$/gm, '');
+  let prepared;
+  try {
+    prepared = prepareTestFile(dir, testBody, useProject ? sourceNames : [], useProject);
+  } catch (e) {
+    return base('ERROR', { logs: e.message, verdict: 'No se pudo preparar el PoC.' });
+  }
+  const args = ['test', '--root', dir, '-vv', '--match-path', relative(dir, prepared.testFile).replace(/\\/g, '/')];
 
   try {
-    return execute(dir, forge, ['test', '--root', dir, '-vv'], {}, test);
+    return execute(dir, forge, args, { projectMode: useProject }, prepared.finalCode);
   } finally {
-    try { rmSync(dir, { recursive: true, force: true }); } catch { /* ignore */ }
+    if (useProject) {
+      try { rmSync(prepared.testFile, { force: true }); } catch { /* ignore */ }
+    } else {
+      try { rmSync(dir, { recursive: true, force: true }); } catch { /* ignore */ }
+    }
   }
 }
 
@@ -215,20 +281,32 @@ export async function verifyDeployed({ address, network, code, testCode, blockNu
     });
   }
 
-  const dir = mkdtempSync(join(tmpdir(), 'radar-fork-'));
-  mkdirSync(join(dir, 'src'));
-  mkdirSync(join(dir, 'test'));
-  writeFileSync(join(dir, 'foundry.toml'), FOUNDRY_TOML);
-  writeFileSync(join(dir, 'src', 'RadarHelpers.sol'), RADAR_HELPERS);
-  let sourceFile = source;
-  if (sourceFile && !/pragma\s+solidity/m.test(sourceFile)) sourceFile = `pragma solidity ^0.8.20;\n${sourceFile}`;
-  if (sourceFile) writeFileSync(join(dir, 'src', 'Source.sol'), sourceFile);
+  const project = localProject();
+  const useProject = !!project;
+  const dir = useProject ? project : mkdtempSync(join(tmpdir(), 'radar-fork-'));
+  mkdirSync(join(dir, 'test'), { recursive: true });
+  const referencedNames = sourceNames.filter(n => new RegExp(`\\b${n}\\b`).test(cleanTest));
+  if (!useProject) {
+    mkdirSync(join(dir, 'src'));
+    writeFileSync(join(dir, 'foundry.toml'), FOUNDRY_TOML);
+    writeFileSync(join(dir, 'src', 'RadarHelpers.sol'), RADAR_HELPERS);
+    let sourceFile = source;
+    if (sourceFile && !/pragma\s+solidity/m.test(sourceFile)) sourceFile = `pragma solidity ^0.8.20;\n${sourceFile}`;
+    if (sourceFile) writeFileSync(join(dir, 'src', 'Source.sol'), sourceFile);
+  }
 
-  const imports = [];
-  if (/\bvm\.|\bTestCtl\b/.test(cleanTest)) imports.push('import "../src/RadarHelpers.sol";');
-  if (sourceNames.some(n => new RegExp(`\\b${n}\\b`).test(cleanTest))) imports.push('import "../src/Source.sol";');
-  const test = [...imports, cleanTest].join('\n');
-  writeFileSync(join(dir, 'test', 'Exploit.t.sol'), test);
+  let prepared;
+  try {
+    prepared = prepareTestFile(
+      dir,
+      cleanTest,
+      useProject ? referencedNames : [],
+      useProject
+    );
+  } catch (e) {
+    return base('ERROR', { logs: e.message, verdict: 'No se pudo preparar el PoC de fork.' });
+  }
+  const test = prepared.finalCode;
 
   const fork = {
     network,
@@ -240,13 +318,20 @@ export async function verifyDeployed({ address, network, code, testCode, blockNu
     deployedCodeBytes: (deployedCode.length - 2) / 2
   };
 
+  const args = [
+    'test', '--root', dir, '-vv',
+    '--fork-url', url,
+    '--fork-block-number', String(block)
+  ];
+  if (useProject) args.push('--match-path', relative(dir, prepared.testFile).replace(/\\/g, '/'));
+
   try {
-    return execute(dir, forge, [
-      'test', '--root', dir, '-vv',
-      '--fork-url', url,
-      '--fork-block-number', String(block)
-    ], { fork }, test);
+    return execute(dir, forge, args, { fork, projectMode: useProject }, test);
   } finally {
-    try { rmSync(dir, { recursive: true, force: true }); } catch { /* ignore */ }
+    if (useProject) {
+      try { rmSync(prepared.testFile, { force: true }); } catch { /* ignore */ }
+    } else {
+      try { rmSync(dir, { recursive: true, force: true }); } catch { /* ignore */ }
+    }
   }
 }
