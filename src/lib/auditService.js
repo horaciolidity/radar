@@ -59,6 +59,11 @@ export const auditService = {
     return data.evidence;
   },
 
+  async scanSurface(address, network, fuzzRuns = 500) {
+    const data = await post('/api/surface-scan', { address, network, fuzzRuns });
+    return data.evidence;
+  },
+
   async upgradeExploit(code, testCode, logs) {
     const data = await post('/api/upgrade-exploit', { code, testCode, logs });
     return { success: true, code: data.code };

@@ -216,7 +216,7 @@ async function rpcCall(url, method, params) {
   return data.result;
 }
 
-export async function verifyDeployed({ address, network, code, testCode, blockNumber, rpcUrl }) {
+export async function verifyDeployed({ address, network, code, testCode, blockNumber, rpcUrl, surface = false, fuzzRuns = 0 }) {
   const chain = getChain(network);
   if (!chain) {
     return base('ERROR', { logs: `Red no soportada: ${network}`, verdict: 'Sin red válida no se puede hacer fork.' });
@@ -324,9 +324,26 @@ export async function verifyDeployed({ address, network, code, testCode, blockNu
     '--fork-block-number', String(block)
   ];
   if (useProject) args.push('--match-path', relative(dir, prepared.testFile).replace(/\\/g, '/'));
+  if (fuzzRuns > 0) args.push('--fuzz-runs', String(fuzzRuns));
 
   try {
-    return execute(dir, forge, args, { fork, projectMode: useProject }, test);
+    const evidence = execute(dir, forge, args, { fork, projectMode: useProject }, test);
+    if (!surface) return evidence;
+
+    const status = evidence.status === 'CONFIRMED'
+      ? 'SURFACE_CLEAN'
+      : evidence.tests?.failed > 0
+        ? 'VIOLATION_FOUND'
+        : evidence.status;
+    return {
+      ...evidence,
+      status,
+      verdict: status === 'SURFACE_CLEAN'
+        ? 'Ninguna función pública permitió a un actor sin privilegios drenar ETH ni alterar el supply tras N ejecuciones fuzz.'
+        : status === 'VIOLATION_FOUND'
+          ? 'AL MENOS UNA FUNCIÓN PÚBLICA ROMPIÓ UNA INVARIANTE desde un actor aleatorio. Revisar de inmediato.'
+          : evidence.verdict
+    };
   } finally {
     if (useProject) {
       try { rmSync(prepared.testFile, { force: true }); } catch { /* ignore */ }

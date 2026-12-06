@@ -5,6 +5,8 @@ import { indexer } from './indexer.js';
 import { supabase } from './supabaseClient.js';
 import { hasKey, MODEL, runAudit, runExploit, runForkExploit, runUpgrade } from './ai.js';
 import { verifyExploit, verifyDeployed } from './harness.js';
+import { fetchAbi, fetchProxyImplementation } from './source.js';
+import { buildExternalSurfaceTest } from './externalSurface.js';
 
 const app = express();
 const PORT = process.env.PORT || 3001;
@@ -131,6 +133,61 @@ app.post('/api/verify-deployed', async (req, res) => {
   }
   const evidence = await verifyDeployed({ address, network, code, testCode, blockNumber, rpcUrl });
   res.json({ success: true, evidence });
+});
+
+// Escaneo de superficie externa: fuzz sobre TODAS las funciones públicas del ABI.
+app.post('/api/surface-scan', async (req, res) => {
+  const { address, network, fuzzRuns } = req.body || {};
+  if (!address || !network) return fail(res, 400, 'address y network son obligatorios');
+  try {
+    const runs = Math.min(Math.max(Number(fuzzRuns) || 500, 50), 5000);
+    const implementation = await fetchProxyImplementation(address, network).catch(() => null);
+    const targets = [address, implementation].filter(Boolean);
+    const results = [];
+
+    for (const target of targets) {
+      const abi = await fetchAbi(target, network);
+      const built = buildExternalSurfaceTest(abi, target);
+      const evidence = await verifyDeployed({
+        address: target,
+        network,
+        testCode: built.code,
+        surface: true,
+        fuzzRuns: runs
+      });
+      results.push({
+        target,
+        status: evidence.status,
+        exitCode: evidence.exitCode,
+        functionsScanned: built.functionsScanned,
+        functionsSkipped: built.functionsSkipped,
+        logs: evidence.logs
+      });
+    }
+
+    const worst = results.some(r => r.status === 'VIOLATION_FOUND')
+      ? 'VIOLATION_FOUND'
+      : results.every(r => r.status === 'SURFACE_CLEAN')
+        ? 'SURFACE_CLEAN'
+        : 'INCONCLUSIVE';
+
+    res.json({
+      success: true,
+      evidence: {
+        schema: 'radar.evidence/1',
+        status: worst,
+        provider: 'foundry',
+        verifiedAt: new Date().toISOString(),
+        fork: { network, address, implementation, blockNumber: null },
+        verdict: `${targets.length} objetivo(s) escaneados (proxy + implementación). Estado global: ${worst}.`
+          + (worst === 'SURFACE_CLEAN' ? ' Ninguna función pública permitió drenar ETH ni alterar el supply desde un actor aleatorio.' : ''),
+        surface: { targets: results, fuzzRuns: runs, proxy: !!implementation },
+        logs: results.map(r => `--- ${r.target} [${r.status}] ---\n${r.logs}`).join('\n\n')
+      }
+    });
+  } catch (e) {
+    fail(res, 500, e.message);
+  }
 });
 
 // El front sigue en /auditor; este alias evita rutas huérfanas.

@@ -70,7 +70,7 @@ al primer uso y devuelve un error explícito.
 Esta herramienta es una **compuerta**, no una garantía. Para decidir con fondos reales:
 
 1. ✅ Verificar contra **bytecode desplegado** (fork a un bloque fijado), no solo contra el código pegado. Ver `harness/README.md`.
-2. Correr invariantes con fuzz (`--fuzz-runs`), no un único test determinista.
+2. ✅ Correr invariantes con fuzz (`--fuzz-runs`) sobre la superficie pública: botón **Atacante externo (fuzz)** en el Auditor.
 3. Añadir análisis estático (Slither/Aderyn) como señal separada, nunca como veredicto.
 4. Exigir revisión humana de los PoC `CONFIRMED` y commit + hash de logs en la evidencia.
 5. Para montos grandes, auditoría externa independiente. Un audit automático no sustituye una firma humana.

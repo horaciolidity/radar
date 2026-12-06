@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Search, ShieldAlert, Cpu, Database, Network, FileCode, CheckCircle2, AlertTriangle, Info, Terminal } from 'lucide-react';
+import { Search, ShieldAlert, Cpu, Database, Network, FileCode, CheckCircle2, AlertTriangle, Info, Terminal, Zap } from 'lucide-react';
 import RiskScoreBar from './RiskScoreBar';
 import CodeViewer from './CodeViewer';
 import VulnerabilityPanel from './VulnerabilityPanel';
@@ -18,6 +18,8 @@ const AuditPage = () => {
     const [auditResult, setAuditResult] = useState(null);
     const [selectedVuln, setSelectedVuln] = useState(null);
     const [analysisSteps, setAnalysisSteps] = useState([]);
+    const [surfaceResult, setSurfaceResult] = useState(null);
+    const [scanningSurface, setScanningSurface] = useState(false);
 
     const NETWORKS = NETWORK_NAMES;
 
@@ -52,6 +54,19 @@ const AuditPage = () => {
         });
     };
 
+    const runSurfaceScan = async () => {
+        if (!auditResult?.address || !auditResult?.network) return;
+        setScanningSurface(true); setSurfaceResult(null);
+        try {
+            const result = await auditService.scanSurface(auditResult.address, auditResult.network);
+            setSurfaceResult(result);
+        } catch (e) {
+            setSurfaceResult({ status: 'ERROR', verdict: e.message });
+        } finally {
+            setScanningSurface(false);
+        }
+    };
+
     const runAudit = async () => {
         if (inputMode === 'address' && !address.startsWith('0x')) {
             alert("Please enter a valid address");
@@ -65,6 +80,7 @@ const AuditPage = () => {
         setIsAnalyzing(true);
         setAnalysisSteps([]);
         setAuditResult(null);
+        setSurfaceResult(null);
 
         try {
             addStep(`Analizando ${inputMode === 'address' ? address : 'código manual'}...`, 'loading');
@@ -236,6 +252,15 @@ const AuditPage = () => {
                         </div>
 
                         <div className="flex gap-4">
+                            {auditResult.address && (
+                                <button
+                                    onClick={runSurfaceScan}
+                                    disabled={scanningSurface}
+                                    className="flex items-center gap-2 px-4 py-2 bg-orange-500/10 hover:bg-orange-500/20 border border-orange-500/20 rounded-xl text-xs font-bold text-orange-400 transition-all uppercase tracking-wider"
+                                >
+                                    <Zap size={14} /> {scanningSurface ? 'Escaneando superficie...' : 'Atacante externo (fuzz)'}
+                                </button>
+                            )}
                             <button className="flex items-center gap-2 px-4 py-2 bg-surface hover:bg-white/5 border border-white/5 rounded-xl text-xs font-bold text-zinc-400 transition-all">
                                 <Terminal size={14} /> Export Report
                             </button>
@@ -246,6 +271,36 @@ const AuditPage = () => {
                         <Info size={13} />
                         Hallazgos = HIPÓTESIS de IA. El score es provisional. Ejecuta la prueba de cada finding para obtener evidencia real.
                     </div>
+
+                    {surfaceResult && (
+                        <div className={cn(
+                            "col-span-12 p-4 rounded-lg border text-[10px] font-mono uppercase tracking-wider",
+                            surfaceResult.status === 'SURFACE_CLEAN' ? "border-primary/20 bg-primary/5 text-primary" :
+                                surfaceResult.status === 'VIOLATION_FOUND' ? "border-red-500/30 bg-red-500/10 text-red-400" :
+                                    "border-white/10 bg-surface text-zinc-400"
+                        )}>
+                            <div className="font-black mb-1">
+                                Superficie externa: {surfaceResult.status}
+                                {surfaceResult.surface && ` · ${surfaceResult.surface.fuzzRuns} fuzz runs${surfaceResult.surface.proxy ? ' · proxy+impl' : ''}`}
+                            </div>
+                            <div className="normal-case tracking-normal text-zinc-300">{surfaceResult.verdict}</div>
+                            {surfaceResult.surface?.targets?.map(t => (
+                                <div key={t.target} className="mt-1 text-zinc-500 normal-case tracking-normal">
+                                    {t.target} · {t.status} · {t.functionsScanned} funciones
+                                </div>
+                            ))}
+                            {surfaceResult.fork && (
+                                <div className="mt-1 text-zinc-500">
+                                    {surfaceResult.fork.network} · bloque {surfaceResult.fork.blockNumber} · hash {surfaceResult.fork.deployedCodeFingerprint}
+                                </div>
+                            )}
+                            {surfaceResult.logs && (
+                                <pre className="mt-2 normal-case tracking-normal bg-black/40 p-2 rounded max-h-32 overflow-auto custom-scrollbar whitespace-pre-wrap text-zinc-400">
+                                    {surfaceResult.logs}
+                                </pre>
+                            )}
+                        </div>
+                    )}
 
                     {/* Left Panel: Score and Findings */}
                     <div className="col-span-3 space-y-6">

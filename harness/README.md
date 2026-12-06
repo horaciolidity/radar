@@ -95,6 +95,25 @@ La evidencia incluye `fork.network`, `fork.chainId`, `fork.blockNumber`,
 `fork.rpcHost` y `fork.deployedCodeFingerprint`. Si la dirección no tiene código,
 el estado es `NO_CODE`, nunca un verde.
 
+## Escaneo de atacante externo (superficie pública)
+
+`POST /api/surface-scan` (botón **Atacante externo (fuzz)** en el Auditor):
+
+1. Descarga el ABI desde Etherscan V2 para la dirección indicada.
+2. Si es un proxy, detecta la implementación y escanea **ambas**.
+3. Genera un test Foundry que llama a **cada función externa/pública** desde un actor
+   aleatorio (`vm.prank(address(uint160(seed)))`) con argumentos neutros.
+4. Ejecuta en fork, a bloque fijado, con `--fuzz-runs N` (500 por defecto).
+5. Invariantes comprobadas: el balance ETH del contrato no baja y `totalSupply()` no cambia.
+
+Estados: `SURFACE_CLEAN` (ninguna invariante rota en N ejecuciones),
+`VIOLATION_FOUND` (una función pública rompió una invariante), `INCONCLUSIVE`/`TOOL_UNAVAILABLE`.
+
+**Límite importante:** `SURFACE_CLEAN` significa solo que esas dos invariantes resistieron
+ese fuzz. No cubre cambios de roles, blacklist, allowances, firmas ni lógica de juego.
+Es una compuerta, no una garantía. Ninguna dirección está hardcodeada: se toma del
+resultado de la auditoría y sirve para cualquier red del registro.
+
 ## Seguridad de la ejecución
 
 - Los tests del endpoint `/api/verify-exploit` corren en un directorio temporal.
