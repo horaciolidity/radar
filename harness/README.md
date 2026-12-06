@@ -45,6 +45,35 @@ Un `2` **nunca** se trata como éxito: evita el falso verde por falta de herrami
 4. **Verde**: el mismo test pasa. Queda evidencia con hash de logs y commit.
 5. **CI**: `npm run test:contracts` con exit 1 bloquea el merge.
 
+## Verificación sobre bytecode desplegado (fork multi-red)
+
+El modo fork **no despliega una copia**: adjunta el PoC a la dirección real y corre
+contra el estado de la chain en un bloque fijado. Es la única forma de auditar lo que
+realmente está desplegado (no el código que creías que desplegaste).
+
+Desde la UI: en un finding, botón **"Probar sobre bytecode desplegado (fork · <red>)"**.
+El backend resuelve el RPC de la red desde `shared/chains.js`, consulta `eth_getCode`
+en ese bloque, guarda el fingerprint del bytecode y ejecuta:
+
+```
+forge test --fork-url <rpc de la red> --fork-block-number <bloque> -vv
+```
+
+Cada red puede overridear su RPC con `RPC_<RED>` en `server/.env` (ej.: `RPC_OPTIMISM`,
+`RPC_ETHEREUM`). Sin override se usa el primer RPC público de `shared/chains.js`.
+Para bloques antiguos necesitas un proveedor **archive**; los RPC públicos suelen
+servir solo el estado reciente.
+
+CLI:
+
+```bash
+node harness/runner.mjs --project <dir> --fork-url <rpc> --fork-block <n> --address 0x...
+```
+
+La evidencia incluye `fork.network`, `fork.chainId`, `fork.blockNumber`,
+`fork.rpcHost` y `fork.deployedCodeFingerprint`. Si la dirección no tiene código,
+el estado es `NO_CODE`, nunca un verde.
+
 ## Seguridad de la ejecución
 
 - Los tests del endpoint `/api/verify-exploit` corren en un directorio temporal.

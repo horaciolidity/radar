@@ -14,15 +14,26 @@ const ROOT = resolve(HERE, '..');
 const ANSI = /\x1B\[[0-9;]*m/g;
 
 function parseArgs(argv) {
-  const out = { project: resolve(ROOT, 'harness/example'), json: resolve(ROOT, 'harness/evidence/latest.json'), forge: null, timeout: 45000 };
+  const out = {
+    project: resolve(ROOT, 'harness/example'),
+    json: resolve(ROOT, 'harness/evidence/latest.json'),
+    forge: null,
+    timeout: 45000,
+    forkUrl: null,
+    forkBlock: null,
+    address: null
+  };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--project') out.project = resolve(process.cwd(), argv[++i] || out.project);
     else if (a === '--json') out.json = resolve(process.cwd(), argv[++i] || out.json);
     else if (a === '--forge') out.forge = argv[++i];
     else if (a === '--timeout-ms') out.timeout = Number(argv[++i]) || out.timeout;
+    else if (a === '--fork-url') out.forkUrl = argv[++i];
+    else if (a === '--fork-block') out.forkBlock = Number(argv[++i]);
+    else if (a === '--address') out.address = argv[++i];
     else if (a === '--help' || a === '-h') {
-      console.log('Uso: node harness/runner.mjs [--project <dir>] [--json <file>] [--forge <bin>] [--timeout-ms <n>]');
+      console.log('Uso: node harness/runner.mjs [--project <dir>] [--json <file>] [--forge <bin>] [--timeout-ms <n>] [--fork-url <rpc> [--fork-block <n>]] [--address 0x...]');
       process.exit(0);
     }
   }
@@ -85,8 +96,13 @@ if (!forge) {
   finish(e, 2);
 }
 
-const command = `${forge.bin} test --root "${args.project}" -vv`;
-const r = spawnSync(forge.bin, ['test', '--root', args.project, '-vv'], {
+const forkArgs = [];
+if (args.forkUrl) {
+  forkArgs.push('--fork-url', args.forkUrl);
+  if (args.forkBlock) forkArgs.push('--fork-block-number', String(args.forkBlock));
+}
+const command = `${forge.bin} test --root "${args.project}" -vv ${forkArgs.join(' ')}`.trim();
+const r = spawnSync(forge.bin, ['test', '--root', args.project, '-vv', ...forkArgs], {
   cwd: args.project,
   encoding: 'utf8',
   shell: process.platform === 'win32',
@@ -123,5 +139,6 @@ finish(makeEvidence(status, {
   tests,
   logs,
   logFingerprint: fingerprint(logs),
+  ...(args.forkUrl ? { fork: { rpcHost: new URL(args.forkUrl).host, blockNumber: args.forkBlock, address: args.address } } : {}),
   verdict
 }), status === 'GREEN' ? 0 : status === 'RED' ? 1 : 2);

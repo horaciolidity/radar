@@ -268,6 +268,8 @@ const AuditPage = () => {
                                 onSelect={(v) => setSelectedVuln(v)}
                                 selectedId={selectedVuln?.id}
                                 contractCode={auditResult.code}
+                                address={auditResult.address}
+                                network={auditResult.network}
                                 onEvidence={applyEvidence}
                             />
                         </div>

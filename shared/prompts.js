@@ -75,6 +75,40 @@ HYPOTHESIS:
 TARGET CONTRACT:
 {{CODE}}`;
 
+export const FORK_EXPLOIT_PROMPT = `ROLE: Security test author. Attack a contract that is ALREADY DEPLOYED on-chain via a Foundry fork.
+
+OUTPUT: ONE valid JSON object ONLY:
+{
+  "external": { "possible": true|false, "code": "Solidity test or null", "reason": "technical blocker if not possible" },
+  "privileged": { "code": "Solidity test or null", "reason": "role/key required" }
+}
+
+HARD RULES:
+- DO NOT deploy with "new Target()". Attach to the deployed address: ITarget t = ITarget(payable(TARGET_ADDRESS));
+- Define your own minimal interface inside the test file (e.g. interface ITarget { ... }). NO imports at all, no forge-std.
+- Use native assert(). Function MUST be named exactly: testExploit.
+- Assert real economic impact (balance changes, funds drained, tokens minted).
+- The deployed contract's source is not in the local project; only the interface you write exists.
+- If an unprivileged attacker cannot produce real impact, set external.possible=false, code=null and explain why in reason.
+- For a privileged path, output code with first line: // PRIVILEGED PATH - requires owner/admin key, NOT an external exploit
+
+TARGET NETWORK: {{NETWORK}}
+DEPLOYED ADDRESS: {{ADDRESS}}
+
+HYPOTHESIS:
+{{FINDING_JSON}}
+
+SOURCE CODE (reference only, for ABI/behavior):
+{{CODE}}`;
+
+export function buildForkExploitPrompt(code, finding, address, network) {
+  return FORK_EXPLOIT_PROMPT
+    .replace('{{NETWORK}}', network)
+    .replace('{{ADDRESS}}', address)
+    .replace('{{FINDING_JSON}}', JSON.stringify(finding, null, 2))
+    .replace('{{CODE}}', code);
+}
+
 export const UPGRADE_EXPLOIT_PROMPT = `ROLE: Security test author. Improve the failing Foundry test.
 Output Solidity code ONLY, no markdown. Keep function name testExploit and Target as the contract name. The ONLY permitted import is: import "../src/Target.sol";. If the original code starts with "// PRIVILEGED PATH", keep that first line unchanged.
 Use real balance assertions (before vs after) and required callbacks (receive/fallback) where needed.

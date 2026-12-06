@@ -3,8 +3,8 @@ import express from 'express';
 import cors from 'cors';
 import { indexer } from './indexer.js';
 import { supabase } from './supabaseClient.js';
-import { hasKey, MODEL, runAudit, runExploit, runUpgrade } from './ai.js';
-import { verifyExploit } from './harness.js';
+import { hasKey, MODEL, runAudit, runExploit, runForkExploit, runUpgrade } from './ai.js';
+import { verifyExploit, verifyDeployed } from './harness.js';
 
 const app = express();
 const PORT = process.env.PORT || 3001;
@@ -90,6 +90,21 @@ app.post('/api/generate-exploit', async (req, res) => {
   }
 });
 
+// PoC contra código YA DESPLEGADO (el test se adjunta a la dirección, no despliega una copia).
+app.post('/api/generate-fork-exploit', async (req, res) => {
+  try {
+    const { code, finding, address, network } = req.body || {};
+    if (!hasKey()) return fail(res, 503, 'GEMINI_API_KEY no configurada en server/.env');
+    if (!code || !finding || !address || !network) {
+      return fail(res, 400, 'code, finding, address y network son obligatorios');
+    }
+    const poc = await runForkExploit({ code, finding, address, network });
+    res.json({ success: true, poc });
+  } catch (e) {
+    fail(res, 500, e.message);
+  }
+});
+
 // Veredicto: SOLO el runner de Foundry. Nunca la IA.
 app.post('/api/verify-exploit', (req, res) => {
   const { code, testCode } = req.body || {};
@@ -106,6 +121,16 @@ app.post('/api/upgrade-exploit', async (req, res) => {
   } catch (e) {
     fail(res, 500, e.message);
   }
+});
+
+// Verificación sobre bytecode en chain, con bloque fijado.
+app.post('/api/verify-deployed', async (req, res) => {
+  const { address, network, testCode, blockNumber, rpcUrl } = req.body || {};
+  if (!address || !network || !testCode) {
+    return fail(res, 400, 'address, network y testCode son obligatorios');
+  }
+  const evidence = await verifyDeployed({ address, network, testCode, blockNumber, rpcUrl });
+  res.json({ success: true, evidence });
 });
 
 // El front sigue en /auditor; este alias evita rutas huérfanas.
