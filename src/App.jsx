@@ -5,7 +5,7 @@ import FilterBar from './components/FilterBar';
 import ContractCard from './components/ContractCard';
 import RadarControl from './components/RadarControl';
 import { LayoutGrid, List as ListIcon, ShieldAlert, Cpu } from 'lucide-react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion } from 'framer-motion';
 import { supabase } from './lib/supabase';
 import { contractManager } from './lib/contractManager';
 import { cn } from './lib/utils';
@@ -208,15 +208,13 @@ function App() {
               </div>
 
               {filteredContracts.length > 0 ? (
-                <motion.div layout className={viewMode === 'grid' ? "radar-grid" : "space-y-4 max-w-4xl mx-auto"}>
-                  <AnimatePresence mode='popLayout'>
-                    {filteredContracts.map((contract) => (
-                      <motion.div key={contract.id} layout initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.95 }} transition={{ duration: 0.3 }}>
-                        <ContractCard contract={contract} />
-                      </motion.div>
-                    ))}
-                  </AnimatePresence>
-                </motion.div>
+                <div className={viewMode === 'grid' ? "radar-grid" : "space-y-4 max-w-4xl mx-auto"}>
+                  {filteredContracts.map((contract) => (
+                    <motion.div key={contract.id} initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 0.3 }}>
+                      <ContractCard contract={contract} />
+                    </motion.div>
+                  ))}
+                </div>
               ) : (
                 <div className="py-24 text-center glass-card rounded-3xl border-dashed border-2 flex flex-col items-center gap-4 border-white/5">
                   <div className="w-16 h-16 bg-surface-lighter rounded-full flex items-center justify-center text-zinc-600"><Cpu size={32} className="animate-spin-slow" /></div>
