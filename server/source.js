@@ -25,6 +25,17 @@ export function buildExplorerUrl(address, network) {
   return `${V2_ENDPOINT}?${params.toString()}`;
 }
 
+async function getJson(url, attempt = 0) {
+  const response = await fetch(url);
+  const data = await response.json();
+  const detail = typeof data.result === 'string' ? data.result : (data.message || '');
+  if (data.status !== '1' && /rate limit|calls per sec/i.test(detail) && attempt < 3) {
+    await new Promise(resolve => setTimeout(resolve, 400 * (2 ** attempt)));
+    return getJson(url, attempt + 1);
+  }
+  return data;
+}
+
 export async function fetchSourceCode(address, network, depth = 0) {
   const chain = getChain(network);
   if (!chain) throw new Error(`Red no soportada: ${network}. Redes: Ethereum, BSC, Polygon, Base, Arbitrum, Optimism.`);
@@ -35,8 +46,7 @@ export async function fetchSourceCode(address, network, depth = 0) {
   }
 
   try {
-    const response = await fetch(buildExplorerUrl(address, network));
-    const data = await response.json();
+    const data = await getJson(buildExplorerUrl(address, network));
 
     if (data.status !== '1') {
       const detail = typeof data.result === 'string'

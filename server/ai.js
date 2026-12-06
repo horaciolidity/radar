@@ -11,7 +11,7 @@ import { normalizeAudit } from '../shared/audit.js';
 import { fetchSourceCode } from './source.js';
 
 const API_KEY = process.env.GEMINI_API_KEY || '';
-export const MODEL = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
+export const MODEL = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
 
 let client = null;
 function getClient() {
