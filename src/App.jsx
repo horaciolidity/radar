@@ -5,7 +5,6 @@ import FilterBar from './components/FilterBar';
 import ContractCard from './components/ContractCard';
 import RadarControl from './components/RadarControl';
 import { LayoutGrid, List as ListIcon, ShieldAlert, Cpu } from 'lucide-react';
-import { motion } from 'framer-motion';
 import { supabase } from './lib/supabase';
 import { contractManager } from './lib/contractManager';
 import { cn } from './lib/utils';
@@ -210,9 +209,9 @@ function App() {
               {filteredContracts.length > 0 ? (
                 <div className={viewMode === 'grid' ? "radar-grid" : "space-y-4 max-w-4xl mx-auto"}>
                   {filteredContracts.map((contract) => (
-                    <motion.div key={contract.id} initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 0.3 }}>
+                    <div key={contract.id}>
                       <ContractCard contract={contract} />
-                    </motion.div>
+                    </div>
                   ))}
                 </div>
               ) : (

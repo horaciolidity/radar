@@ -1,6 +1,5 @@
 import React, { useState, useEffect } from 'react';
 import { Search, ShieldAlert, Cpu, Database, Network, FileCode, CheckCircle2, AlertTriangle, Info, Terminal } from 'lucide-react';
-import { motion, AnimatePresence } from 'framer-motion';
 import RiskScoreBar from './RiskScoreBar';
 import CodeViewer from './CodeViewer';
 import VulnerabilityPanel from './VulnerabilityPanel';
@@ -89,11 +88,7 @@ const AuditPage = () => {
     return (
         <div className="flex flex-col h-full max-w-7xl mx-auto py-6">
             {!auditResult && !isAnalyzing ? (
-                <motion.div
-                    initial={{ opacity: 0, y: 20 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    className="flex-1 flex flex-col items-center justify-center space-y-12 py-12"
-                >
+                <div className="flex-1 flex flex-col items-center justify-center space-y-12 py-12">
                     <div className="text-center space-y-4">
                         <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-primary/10 border border-primary/20 text-primary mb-4">
                             <ShieldAlert size={18} />
@@ -190,7 +185,7 @@ const AuditPage = () => {
                             <Database size={16} /> <span className="text-[10px] font-mono">Supabase Sync</span>
                         </div>
                     </div>
-                </motion.div>
+                </div>
             ) : isAnalyzing ? (
                 <div className="flex-1 flex flex-col items-center justify-center space-y-8">
                     <div className="relative">

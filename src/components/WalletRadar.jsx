@@ -7,7 +7,6 @@ import {
     Filter, LayoutGrid, List as ListIcon,
     AlertCircle, Info, DollarSign, Wallet as WalletIcon
 } from 'lucide-react';
-import { motion, AnimatePresence } from 'framer-motion';
 import { cn } from '../lib/utils';
 
 export default function WalletRadar() {
@@ -202,20 +201,11 @@ export default function WalletRadar() {
                     "grid gap-6 transition-all duration-500",
                     viewMode === 'grid' ? "grid-cols-1 md:grid-cols-2 lg:grid-cols-3" : "flex flex-col max-w-4xl mx-auto"
                 )}>
-                    <AnimatePresence mode='popLayout'>
-                        {filteredWallets.map((wallet) => (
-                            <motion.div
-                                key={wallet.id}
-                                layout
-                                initial={{ opacity: 0, scale: 0.9 }}
-                                animate={{ opacity: 1, scale: 1 }}
-                                exit={{ opacity: 0, scale: 0.9 }}
-                                transition={{ duration: 0.4, ease: "easeOut" }}
-                            >
-                                <WalletCard wallet={wallet} />
-                            </motion.div>
-                        ))}
-                    </AnimatePresence>
+                    {filteredWallets.map((wallet) => (
+                        <div key={wallet.id}>
+                            <WalletCard wallet={wallet} />
+                        </div>
+                    ))}
                 </div>
             ) : (
                 <div className="py-40 flex flex-col items-center justify-center glass-card rounded-[3rem] border-dashed border-2 border-white/5">

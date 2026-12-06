@@ -1,5 +1,4 @@
 import React from 'react';
-import { motion } from 'framer-motion';
 
 const RiskScoreBar = ({ score, basis = 'AI_HYPOTHESIS (not executed)', confirmed = 0 }) => {
     const getScoreColor = (s) => {
@@ -47,11 +46,9 @@ const RiskScoreBar = ({ score, basis = 'AI_HYPOTHESIS (not executed)', confirmed
             </div>
 
             <div className="relative h-2 w-full bg-white/5 rounded-full overflow-hidden">
-                <motion.div
-                    initial={{ width: 0 }}
-                    animate={{ width: `${score}%` }}
-                    transition={{ duration: 1, ease: "easeOut" }}
-                    className={`absolute inset-y-0 left-0 rounded-full transition-colors duration-500 ${getProgressColor(score)}`}
+                <div
+                    style={{ width: `${score}%` }}
+                    className={`absolute inset-y-0 left-0 rounded-full transition-all duration-700 ${getProgressColor(score)}`}
                 />
                 {/* Indicators */}
                 <div className="absolute inset-0 flex justify-between px-1 pointer-events-none">
