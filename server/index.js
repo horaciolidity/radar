@@ -139,9 +139,10 @@ app.post('/api/verify-deployed', async (req, res) => {
 
 // Escaneo de superficie externa: fuzz sobre TODAS las funciones públicas del ABI.
 app.post('/api/surface-scan', async (req, res) => {
-  const { address, network, fuzzRuns } = req.body || {};
+  const { address, network, fuzzRuns, blockNumber } = req.body || {};
   if (!address || !network) return fail(res, 400, 'address y network son obligatorios');
   try {
+    const pinnedBlock = Number(blockNumber) || null;
     const runs = Math.min(Math.max(Number(fuzzRuns) || 500, 50), 5000);
     const implementation = await fetchProxyImplementation(address, network).catch(() => null);
     const targets = [address, implementation].filter(Boolean);
@@ -155,7 +156,8 @@ app.post('/api/surface-scan', async (req, res) => {
         network,
         testCode: built.code,
         surface: true,
-        fuzzRuns: runs
+        fuzzRuns: runs,
+        blockNumber: pinnedBlock || undefined
       });
       results.push({
         target,
@@ -163,6 +165,7 @@ app.post('/api/surface-scan', async (req, res) => {
         exitCode: evidence.exitCode,
         functionsScanned: built.functionsScanned,
         functionsSkipped: built.functionsSkipped,
+        blockNumber: evidence.fork?.blockNumber || null,
         logs: evidence.logs
       });
     }
@@ -180,7 +183,7 @@ app.post('/api/surface-scan', async (req, res) => {
         status: worst,
         provider: 'foundry',
         verifiedAt: new Date().toISOString(),
-        fork: { network, address, implementation, blockNumber: null },
+        fork: { network, address, implementation, blockNumber: pinnedBlock || results[0]?.blockNumber || null },
         verdict: `${targets.length} objetivo(s) escaneados (proxy + implementación). Estado global: ${worst}.`
           + (worst === 'SURFACE_CLEAN' ? ' Ninguna función pública permitió drenar ETH ni alterar el supply desde un actor aleatorio.' : ''),
         surface: { targets: results, fuzzRuns: runs, proxy: !!implementation },
@@ -194,12 +197,12 @@ app.post('/api/surface-scan', async (req, res) => {
 
 // Blast radius: cuánto puede drenar la clave privilegiada, medido en fork.
 app.post('/api/blast-radius', async (req, res) => {
-  const { address, network, roleAddress } = req.body || {};
+  const { address, network, roleAddress, blockNumber } = req.body || {};
   if (!address || !network) return fail(res, 400, 'address y network son obligatorios');
   try {
     const implementation = await fetchProxyImplementation(address, network).catch(() => null);
     const abi = await fetchAbi(implementation || address, network);
-    const block = await currentBlock(network);
+    const block = Number(blockNumber) || await currentBlock(network);
     const privilegedList = roleAddress
       ? [String(roleAddress).trim()]
       : await findPrivilegedAddresses(abi, network, address, block);

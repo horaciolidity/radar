@@ -142,6 +142,14 @@ dirección en el campo **"Wallet de rol (opcional)"** del Auditor. Se envía com
 en testnet antes de subir a producción. La dirección nunca se guarda: viaja solo en la
 petición. El solc se detecta del `pragma` del código, o se fija con `SOLC_VERSION`.
 
+El botón **Connect Wallet** del header llama a `eth_requestAccounts` y rellena solo
+ese campo. En el PoC la dirección se usa con `vm.prank` **y como receptora de fondos**
+cuando la función acepta un `address`.
+
+El botón **Auditoría completa** encadena, en orden y sobre el **mismo bloque**:
+hipótesis de IA → superficie externa (fuzz) → blast radius. La secuencia no cambia
+la validez de cada evidencia, pero hace comparables los tres resultados.
+
 ## Seguridad de la ejecución
 
 - Los tests del endpoint `/api/verify-exploit` corren en un directorio temporal.

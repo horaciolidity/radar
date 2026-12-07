@@ -30,6 +30,7 @@ function App() {
   const [isLoading, setIsLoading] = useState(true);
   const [account, setAccount] = useState(null);
   const [foundThisSession, setFoundThisSession] = useState(0);
+  const [linkedWallet, setLinkedWallet] = useState('');
 
   const mapDbToInternal = (dbRow) => ({
     id: dbRow.id,
@@ -109,6 +110,22 @@ function App() {
     alert(`Historical scan for ${networkName} completed!`);
   };
 
+  const connectWallet = async () => {
+    if (!window.ethereum) {
+      alert('Instala MetaMask o un proveedor EIP-1193 para conectar la wallet.');
+      return;
+    }
+    try {
+      const accounts = await window.ethereum.request({ method: 'eth_requestAccounts' });
+      if (accounts?.[0]) {
+        setAccount(accounts[0]);
+        setLinkedWallet(accounts[0]);
+      }
+    } catch (e) {
+      console.error('[radar] wallet connect', e);
+    }
+  };
+
   const handleSearch = async (address) => {
     if (!address.startsWith('0x')) return;
     const networks = activeFilters.network !== 'all' ? [activeFilters.network] : NETWORK_NAMES;
@@ -147,7 +164,7 @@ function App() {
 
   return (
     <div className="min-h-screen flex flex-col">
-      <Header account={account} onConnect={() => {}} onSearch={handleSearch} />
+      <Header account={account} onConnect={connectWallet} onSearch={handleSearch} />
 
       <main className="flex-1 container mx-auto px-6 py-8">
         <div className="flex justify-center mb-12">
@@ -226,7 +243,7 @@ function App() {
             </div>
           } />
           <Route path="/wallets" element={<WalletRadar />} />
-          <Route path="/auditor" element={<AuditPage />} />
+          <Route path="/auditor" element={<AuditPage roleAddress={linkedWallet} onRoleChange={setLinkedWallet} />} />
         </Routes>
       </main>
 

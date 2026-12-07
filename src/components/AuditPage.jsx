@@ -9,7 +9,7 @@ import { auditService } from '../lib/auditService';
 import { computeConfirmedScore } from '../../shared/audit.js';
 import { NETWORK_NAMES } from '../../shared/chains.js';
 
-const AuditPage = () => {
+const AuditPage = ({ roleAddress = '', onRoleChange = () => {} }) => {
     const [inputMode, setInputMode] = useState('address'); // 'address' | 'manual'
     const [address, setAddress] = useState('');
     const [network, setNetwork] = useState('Ethereum');
@@ -22,7 +22,7 @@ const AuditPage = () => {
     const [scanningSurface, setScanningSurface] = useState(false);
     const [blastResult, setBlastResult] = useState(null);
     const [scanningBlast, setScanningBlast] = useState(false);
-    const [linkedWallet, setLinkedWallet] = useState('');
+    const linkedWallet = roleAddress;
 
     const NETWORKS = NETWORK_NAMES;
 
@@ -83,14 +83,14 @@ const AuditPage = () => {
         }
     };
 
-    const runAudit = async () => {
+    const executeAudit = async () => {
         if (inputMode === 'address' && !address.startsWith('0x')) {
             alert("Please enter a valid address");
-            return;
+            return null;
         }
         if (inputMode === 'manual' && manualCode.length < 50) {
             alert("Code too short for analysis");
-            return;
+            return null;
         }
 
         setIsAnalyzing(true);
@@ -110,11 +110,40 @@ const AuditPage = () => {
 
             updateLastStep('done');
             setAuditResult(data.audit);
+            return data.audit;
         } catch (err) {
             console.error(err);
             addStep(`Error: ${err.message}`, 'error');
+            return null;
         } finally {
             setIsAnalyzing(false);
+        }
+    };
+
+    const runAudit = async () => { await executeAudit(); };
+
+    const runFullSequence = async () => {
+        const result = await executeAudit();
+        if (!result?.address || !result?.network) return;
+        setScanningSurface(true);
+        try {
+            const surface = await auditService.scanSurface(result.address, result.network);
+            setSurfaceResult(surface);
+            const block = surface.fork?.blockNumber || null;
+            setScanningSurface(false);
+            setScanningBlast(true);
+            const blast = await auditService.scanBlastRadius(
+                result.address,
+                result.network,
+                linkedWallet.trim() || null,
+                block
+            );
+            setBlastResult(blast);
+        } catch (e) {
+            setBlastResult({ status: 'ERROR', verdict: `Secuencia incompleta: ${e.message}` });
+        } finally {
+            setScanningSurface(false);
+            setScanningBlast(false);
         }
     };
 
@@ -205,6 +234,15 @@ const AuditPage = () => {
                             <Cpu size={20} />
                             Analyze Smart Contract
                         </button>
+                        {inputMode === 'address' && (
+                            <button
+                                onClick={runFullSequence}
+                                disabled={isAnalyzing || scanningSurface || scanningBlast}
+                                className="w-full py-3 bg-orange-500/10 hover:bg-orange-500/20 border border-orange-500/20 rounded-xl text-xs font-black uppercase tracking-widest text-orange-400 transition-all"
+                            >
+                                Auditoría completa ( superficie + blast radius, mismo bloque )
+                            </button>
+                        )}
                     </div>
 
                     <div className="flex gap-12 text-zinc-600">
@@ -273,7 +311,7 @@ const AuditPage = () => {
                                 <span className="text-[8px] font-black uppercase tracking-widest text-zinc-500">Wallet de rol (opcional)</span>
                                 <input
                                     value={linkedWallet}
-                                    onChange={(e) => setLinkedWallet(e.target.value)}
+                                    onChange={(e) => onRoleChange(e.target.value)}
                                     placeholder="0x..."
                                     className="w-44 bg-surface-lighter border border-white/10 rounded-lg px-3 py-1.5 text-[10px] font-mono text-white placeholder:text-zinc-700 focus:outline-none focus:ring-1 ring-primary/50"
                                 />

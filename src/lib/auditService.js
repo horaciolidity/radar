@@ -59,13 +59,13 @@ export const auditService = {
     return data.evidence;
   },
 
-  async scanSurface(address, network, fuzzRuns = 500) {
-    const data = await post('/api/surface-scan', { address, network, fuzzRuns });
+  async scanSurface(address, network, fuzzRuns = 500, blockNumber = null) {
+    const data = await post('/api/surface-scan', { address, network, fuzzRuns, blockNumber });
     return data.evidence;
   },
 
-  async scanBlastRadius(address, network, roleAddress = null) {
-    const data = await post('/api/blast-radius', { address, network, roleAddress });
+  async scanBlastRadius(address, network, roleAddress = null, blockNumber = null) {
+    const data = await post('/api/blast-radius', { address, network, roleAddress, blockNumber });
     return data.evidence;
   },
 

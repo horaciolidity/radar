@@ -5,7 +5,7 @@ import { verifyDeployed } from '../server/harness.js';
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ success: false, error: 'Method not allowed' });
-  const { address, network, fuzzRuns } = req.body || {};
+  const { address, network, fuzzRuns, blockNumber } = req.body || {};
   if (!address || !network) return res.status(400).json({ success: false, error: 'address y network son obligatorios' });
   try {
     const runs = Math.min(Math.max(Number(fuzzRuns) || 500, 50), 5000);
@@ -13,7 +13,7 @@ export default async function handler(req, res) {
     const results = [];
     for (const target of [address, implementation].filter(Boolean)) {
       const built = buildExternalSurfaceTest(await fetchAbi(target, network), target);
-      const evidence = await verifyDeployed({ address: target, network, testCode: built.code, surface: true, fuzzRuns: runs });
+      const evidence = await verifyDeployed({ address: target, network, testCode: built.code, surface: true, fuzzRuns: runs, blockNumber: Number(blockNumber) || undefined });
       results.push({ target, status: evidence.status, functionsScanned: built.functionsScanned, logs: evidence.logs });
     }
     const worst = results.some(r => r.status === 'VIOLATION_FOUND') ? 'VIOLATION_FOUND'

@@ -117,7 +117,7 @@ export function summarizeSource(code = '') {
 
 export function buildForkExploitPrompt(code, finding, address, network, privilegedAddress = null) {
   const extra = privilegedAddress
-    ? `\n\nPRIVILEGED ADDRESS TO IMPERSONATE: ${privilegedAddress}\nUse vm.prank(${privilegedAddress}) for the privileged path.`
+    ? `\n\nPRIVILEGED ADDRESS: ${privilegedAddress}\nImpersonate it with vm.prank(${privilegedAddress}) and, where a function accepts an address, use it as the recipient of the drained funds.`
     : '';
   return FORK_EXPLOIT_PROMPT
     .replace('{{NETWORK}}', network)
@@ -148,7 +148,7 @@ export function buildAuditUserPrompt({ code, address, network }) {
 
 export function buildExploitPrompt(code, finding, privilegedAddress = null) {
   const extra = privilegedAddress
-    ? `\n\nPRIVILEGED ADDRESS TO IMPERSONATE: ${privilegedAddress}\nUse vm.prank(${privilegedAddress}) for the privileged path.`
+    ? `\n\nPRIVILEGED ADDRESS: ${privilegedAddress}\nImpersonate it with vm.prank(${privilegedAddress}) and, where a function accepts an address, use it as the recipient of the drained funds.`
     : '';
   return EXPLOIT_PROMPT
     .replace('{{FINDING_JSON}}', JSON.stringify(finding, null, 2))
