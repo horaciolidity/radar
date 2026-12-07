@@ -6,13 +6,13 @@ import { currentBlock, ethPriceUsd, findPrivilegedAddresses, inspectRoles, parse
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ success: false, error: 'Method not allowed' });
-  const { address, network } = req.body || {};
+  const { address, network, roleAddress } = req.body || {};
   if (!address || !network) return res.status(400).json({ success: false, error: 'address y network son obligatorios' });
   try {
     const implementation = await fetchProxyImplementation(address, network).catch(() => null);
     const abi = await fetchAbi(implementation || address, network);
     const block = await currentBlock(network);
-    const privilegedList = await findPrivilegedAddresses(abi, network, address, block);
+    const privilegedList = roleAddress ? [String(roleAddress).trim()] : await findPrivilegedAddresses(abi, network, address, block);
     if (!privilegedList.length) return res.status(200).json({ success: true, evidence: { status: 'NO_PRIVILEGED_ADDRESS', verdict: 'Sin owner/operator/admin resoluble.' } });
     const built = buildBlastRadiusTest(abi, address, privilegedList);
     const evidence = await verifyDeployed({ address, network, testCode: built.code, blockNumber: block });

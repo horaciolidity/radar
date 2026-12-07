@@ -22,7 +22,7 @@ const FOUNDRY_TOML = [
 // Cheatcodes de Foundry sin forge-std: se llaman a la dirección canónica delVm.
 // Permite que un PoC generado use vm.prank/startPrank sin dependencias externas.
 const RADAR_HELPERS = `// SPDX-License-Identifier: MIT
-pragma solidity ^0.8.20;
+pragma solidity ^0.8.0;
 
 interface Vm {
     function prank(address) external;
@@ -48,6 +48,15 @@ library console {
 
 contract TestCtl {}
 `;
+
+function solcFor(code) {
+  const match = String(code || '').match(/pragma\s+solidity\s*=??\s*(\d+\.\d+\.\d+)/);
+  return match ? match[1] : (process.env.SOLC_VERSION || '0.8.24');
+}
+
+function foundryToml(code) {
+  return FOUNDRY_TOML.replace('solc_version = "0.8.24"', `solc_version = "${solcFor(code)}"`);
+}
 
 function base(status, extra = {}) {
   return {
@@ -161,7 +170,7 @@ function prepareTestFile(root, testCode, sourceNames, useProject) {
 
 function cleanTestCode(testCode) {
   let test = String(testCode || '').replace(/```(?:solidity)?\s*/gi, '').replace(/```/g, '').trim().slice(0, 20000);
-  if (!/pragma\s+solidity/m.test(test)) test = `pragma solidity ^0.8.20;\n${test}`;
+  if (!/pragma\s+solidity/m.test(test)) test = `pragma solidity ^0.8.0;\n${test}`;
   return test;
 }
 
@@ -188,7 +197,7 @@ export function verifyExploit({ code, testCode }) {
   mkdirSync(join(dir, 'test'), { recursive: true });
   if (!useProject) {
     mkdirSync(join(dir, 'src'));
-    writeFileSync(join(dir, 'foundry.toml'), FOUNDRY_TOML);
+    writeFileSync(join(dir, 'foundry.toml'), foundryToml(code));
     writeFileSync(join(dir, 'src', 'RadarHelpers.sol'), RADAR_HELPERS);
     let source = String(code || '').slice(0, 200000);
     if (!/pragma\s+solidity/m.test(source)) source = `pragma solidity ^0.8.20;\n${source}`;

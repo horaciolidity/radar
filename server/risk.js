@@ -33,13 +33,16 @@ async function rpcAny(network, method, params) {
 const ROLE_GETTERS = /owner|operator|admin|rescuer|pauser|minter|implementation|receiver|staking/i;
 
 export async function findPrivilegedAddresses(abi, network, target, blockNumber) {
-  const views = (Array.isArray(abi) ? abi : [])
+  // No filtrar por ABI: muchos contratos heredan owner() pero no lo exponen en el ABI publicado.
+  const common = ['owner()', 'operator()', 'admin()', 'getOwner()', 'taxWallet()', 'feeReceiver()',
+    'marketingWallet()', 'devWallet()', 'teamWallet()', 'implementation()'];
+  const fromAbi = (Array.isArray(abi) ? abi : [])
     .filter(f => f.type === 'function'
       && (f.stateMutability === 'view' || f.stateMutability === 'pure')
       && Array.isArray(f.inputs) && f.inputs.length === 0
       && ROLE_GETTERS.test(f.name || ''))
-    .map(f => `${f.name}()`)
-    .slice(0, 12);
+    .map(f => `${f.name}()`);
+  const views = [...new Set([...common, ...fromAbi])].slice(0, 14);
 
   const blockTag = `0x${blockNumber.toString(16)}`;
   const found = [];

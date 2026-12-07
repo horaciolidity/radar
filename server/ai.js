@@ -114,12 +114,12 @@ function parsePoc(text) {
   };
 }
 
-export async function runExploit({ code, finding }) {
-  return parsePoc(await generate(null, buildExploitPrompt(code, finding), false));
+export async function runExploit({ code, finding, privilegedAddress = null }) {
+  return parsePoc(await generate(null, buildExploitPrompt(code, finding, privilegedAddress), false));
 }
 
-export async function runForkExploit({ code, finding, address, network }) {
-  return parsePoc(await generate(null, buildForkExploitPrompt(code, finding, address, network), false));
+export async function runForkExploit({ code, finding, address, network, privilegedAddress = null }) {
+  return parsePoc(await generate(null, buildForkExploitPrompt(code, finding, address, network, privilegedAddress), false));
 }
 
 export async function runUpgrade({ code, testCode, logs }) {

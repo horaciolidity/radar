@@ -78,11 +78,11 @@ app.post('/api/audit-contract', async (req, res) => {
 
 app.post('/api/generate-exploit', async (req, res) => {
   try {
-    const { code, finding } = req.body || {};
+    const { code, finding, roleAddress } = req.body || {};
     if (!hasKey()) return fail(res, 503, 'GEMINI_API_KEY no configurada en server/.env');
     if (!code || !finding) return fail(res, 400, 'code y finding son obligatorios');
 
-    const poc = await runExploit({ code, finding });
+    const poc = await runExploit({ code, finding, privilegedAddress: roleAddress || null });
     res.json({
       success: true,
       poc,
@@ -97,12 +97,12 @@ app.post('/api/generate-exploit', async (req, res) => {
 // PoC contra código YA DESPLEGADO (el test se adjunta a la dirección, no despliega una copia).
 app.post('/api/generate-fork-exploit', async (req, res) => {
   try {
-    const { code, finding, address, network } = req.body || {};
+    const { code, finding, address, network, roleAddress } = req.body || {};
     if (!hasKey()) return fail(res, 503, 'GEMINI_API_KEY no configurada en server/.env');
     if (!code || !finding || !address || !network) {
       return fail(res, 400, 'code, finding, address y network son obligatorios');
     }
-    const poc = await runForkExploit({ code, finding, address, network });
+    const poc = await runForkExploit({ code, finding, address, network, privilegedAddress: roleAddress || null });
     res.json({ success: true, poc });
   } catch (e) {
     fail(res, 500, e.message);
@@ -194,13 +194,15 @@ app.post('/api/surface-scan', async (req, res) => {
 
 // Blast radius: cuánto puede drenar la clave privilegiada, medido en fork.
 app.post('/api/blast-radius', async (req, res) => {
-  const { address, network } = req.body || {};
+  const { address, network, roleAddress } = req.body || {};
   if (!address || !network) return fail(res, 400, 'address y network son obligatorios');
   try {
     const implementation = await fetchProxyImplementation(address, network).catch(() => null);
     const abi = await fetchAbi(implementation || address, network);
     const block = await currentBlock(network);
-    const privilegedList = await findPrivilegedAddresses(abi, network, address, block);
+    const privilegedList = roleAddress
+      ? [String(roleAddress).trim()]
+      : await findPrivilegedAddresses(abi, network, address, block);
     if (!privilegedList.length) {
       return res.json({
         success: true,

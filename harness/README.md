@@ -128,6 +128,20 @@ El drenaje medido es un **escenario** (clave comprometida), no una vulnerabilida
 La exposición ERC20 es informativa: el PoC mide ETH, no tokens.
 Para añadir tokens propios, edita el array `tokens` de la red en `shared/chains.js`.
 
+### Vincular tu wallet (contratos propios en prueba/producción)
+
+Cuando despliegues **tu propio contrato** y la clave privilegiada es tuya, escribe su
+dirección en el campo **"Wallet de rol (opcional)"** del Auditor. Se envía como
+`roleAddress` y se usa para:
+
+- generar el PoC privilegiado con `vm.prank(<tu wallet>)`,
+- generar el PoC de fork contra la dirección desplegada,
+- medir el blast radius sin depender de que el contrato exponga `owner()`.
+
+Útil para contratos donde el rol es privado (por ejemplo `_taxWallet`) o para ensayos
+en testnet antes de subir a producción. La dirección nunca se guarda: viaja solo en la
+petición. El solc se detecta del `pragma` del código, o se fija con `SOLC_VERSION`.
+
 ## Seguridad de la ejecución
 
 - Los tests del endpoint `/api/verify-exploit` corren en un directorio temporal.

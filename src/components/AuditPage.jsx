@@ -22,6 +22,7 @@ const AuditPage = () => {
     const [scanningSurface, setScanningSurface] = useState(false);
     const [blastResult, setBlastResult] = useState(null);
     const [scanningBlast, setScanningBlast] = useState(false);
+    const [linkedWallet, setLinkedWallet] = useState('');
 
     const NETWORKS = NETWORK_NAMES;
 
@@ -73,7 +74,7 @@ const AuditPage = () => {
         if (!auditResult?.address || !auditResult?.network) return;
         setScanningBlast(true); setBlastResult(null);
         try {
-            const result = await auditService.scanBlastRadius(auditResult.address, auditResult.network);
+            const result = await auditService.scanBlastRadius(auditResult.address, auditResult.network, linkedWallet.trim() || null);
             setBlastResult(result);
         } catch (e) {
             setBlastResult({ status: 'ERROR', verdict: e.message });
@@ -267,7 +268,16 @@ const AuditPage = () => {
                             </div>
                         </div>
 
-                        <div className="flex gap-4">
+                        <div className="flex gap-4 items-center">
+                            <div className="flex flex-col gap-1">
+                                <span className="text-[8px] font-black uppercase tracking-widest text-zinc-500">Wallet de rol (opcional)</span>
+                                <input
+                                    value={linkedWallet}
+                                    onChange={(e) => setLinkedWallet(e.target.value)}
+                                    placeholder="0x..."
+                                    className="w-44 bg-surface-lighter border border-white/10 rounded-lg px-3 py-1.5 text-[10px] font-mono text-white placeholder:text-zinc-700 focus:outline-none focus:ring-1 ring-primary/50"
+                                />
+                            </div>
                             {auditResult.address && (
                                 <button
                                     onClick={runSurfaceScan}
@@ -371,6 +381,7 @@ const AuditPage = () => {
                                 contractCode={auditResult.code}
                                 address={auditResult.address}
                                 network={auditResult.network}
+                                roleAddress={linkedWallet.trim() || null}
                                 onEvidence={applyEvidence}
                             />
                         </div>

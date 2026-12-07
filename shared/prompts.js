@@ -62,6 +62,8 @@ RULES FOR BOTH CODE FIELDS:
 - Use native Solidity assert() only. Function MUST be named exactly: testExploit.
 - The test contract itself can be the owner if it deploys Target; use that to demonstrate privileged impact without cheatcodes.
 - Assert a real economic effect: balance changes, funds drained, or minted tokens.
+- NEVER inherit from the target contract (no "contract Test is SPX"). Write your own test contract.
+- NEVER emit an empty testExploit with only comments. It must contain executable calls and assertions. If you cannot write them, set both code fields to null and explain in reason.
 
 EXTERNAL: attacker is an unprivileged third party, works without special permissions.
 If impossible, set possible=false, code=null, and explain the blocker in reason. Do NOT invent an external exploit.
@@ -113,12 +115,15 @@ export function summarizeSource(code = '') {
     .join('\n');
 }
 
-export function buildForkExploitPrompt(code, finding, address, network) {
+export function buildForkExploitPrompt(code, finding, address, network, privilegedAddress = null) {
+  const extra = privilegedAddress
+    ? `\n\nPRIVILEGED ADDRESS TO IMPERSONATE: ${privilegedAddress}\nUse vm.prank(${privilegedAddress}) for the privileged path.`
+    : '';
   return FORK_EXPLOIT_PROMPT
     .replace('{{NETWORK}}', network)
     .replace('{{ADDRESS}}', address)
     .replace('{{FINDING_JSON}}', JSON.stringify(finding, null, 2))
-    .replace('{{CODE}}', summarizeSource(code));
+    .replace('{{CODE}}', summarizeSource(code)) + extra;
 }
 
 export const UPGRADE_EXPLOIT_PROMPT = `ROLE: Security test author. Improve the failing Foundry test.
@@ -141,10 +146,13 @@ export function buildAuditUserPrompt({ code, address, network }) {
   return `${header}\n\n--- BEGIN CODE ---\n${code}\n--- END CODE ---`;
 }
 
-export function buildExploitPrompt(code, finding) {
+export function buildExploitPrompt(code, finding, privilegedAddress = null) {
+  const extra = privilegedAddress
+    ? `\n\nPRIVILEGED ADDRESS TO IMPERSONATE: ${privilegedAddress}\nUse vm.prank(${privilegedAddress}) for the privileged path.`
+    : '';
   return EXPLOIT_PROMPT
     .replace('{{FINDING_JSON}}', JSON.stringify(finding, null, 2))
-    .replace('{{CODE}}', code);
+    .replace('{{CODE}}', code) + extra;
 }
 
 export function buildUpgradePrompt(code, testCode, logs) {

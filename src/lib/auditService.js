@@ -36,8 +36,8 @@ export const auditService = {
     return { success: true, audit: data.audit };
   },
 
-  async generateExploit(code, finding) {
-    const data = await post('/api/generate-exploit', { code, finding });
+  async generateExploit(code, finding, roleAddress = null) {
+    const data = await post('/api/generate-exploit', { code, finding, roleAddress });
     const legacy = data.code
       ? { external: { possible: true, code: data.code, reason: '' }, privileged: { code: null, reason: '' } }
       : { external: { possible: false, code: null, reason: 'Sin PoC generado.' }, privileged: { code: null, reason: '' } };
@@ -49,8 +49,8 @@ export const auditService = {
     return data.evidence;
   },
 
-  async generateForkExploit(code, finding, address, network) {
-    const data = await post('/api/generate-fork-exploit', { code, finding, address, network });
+  async generateForkExploit(code, finding, address, network, roleAddress = null) {
+    const data = await post('/api/generate-fork-exploit', { code, finding, address, network, roleAddress });
     return data.poc;
   },
 
@@ -64,8 +64,8 @@ export const auditService = {
     return data.evidence;
   },
 
-  async scanBlastRadius(address, network) {
-    const data = await post('/api/blast-radius', { address, network });
+  async scanBlastRadius(address, network, roleAddress = null) {
+    const data = await post('/api/blast-radius', { address, network, roleAddress });
     return data.evidence;
   },
 
