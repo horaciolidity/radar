@@ -19,7 +19,7 @@ export function findForge(explicit) {
     try {
       const r = spawnSync(bin, ['--version'], {
         encoding: 'utf8',
-        shell: process.platform === 'win32',
+        shell: process.platform === 'win32' && !/[\\/]/.test(bin),
         timeout: 30000
       });
       const out = String(r.stdout || '').replace(ANSI, '');

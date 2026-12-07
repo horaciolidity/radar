@@ -109,6 +109,12 @@ el estado es `NO_CODE`, nunca un verde.
 Estados: `SURFACE_CLEAN` (ninguna invariante rota en N ejecuciones),
 `VIOLATION_FOUND` (una función pública rompió una invariante), `INCONCLUSIVE`/`TOOL_UNAVAILABLE`.
 
+**Modo deep** (botón **Pruebas concretas (deep)**): el atacante recibe `vm.deal(1000 ether)`
+(para que las llamadas `payable` no fallen por falta de fondos), se usan montos reales
+(`TARGET.balance / 2`), el receptor es el atacante, se ejecutan **dos rondas** de llamadas
+y se comprueban invariantes extra: `owner()` no cambia y el atacante no gana tokens ERC20.
+Es la forma de distinguir "el contrato resistió" de "el test era poco profundo".
+
 **Límite importante:** `SURFACE_CLEAN` significa solo que esas dos invariantes resistieron
 ese fuzz. No cubre cambios de roles, blacklist, allowances, firmas ni lógica de juego.
 Es una compuerta, no una garantía. Ninguna dirección está hardcodeada: se toma del
@@ -122,10 +128,13 @@ resultado de la auditoría y sirve para cualquier red del registro.
 - `roleInspection`: si cada rol es EOA (punto único de fallo) o Safe multisig
   (`threshold/owners` vía `getOwners()` y `getThreshold()`).
 - `deltaEth` / `deltaUsd`: drenaje máximo medido en fork con `vm.prank` sobre cada rol.
-- `tokenExposure`: balances ERC20 de la lista de `shared/chains.js` en el bloque fijado.
+- `tokenDrain` / `tokenDrainUsd`: **drenaje ERC20 medido** para los tokens de `shared/chains.js`
+  (diferencias de `balanceOf` del rol antes/después).
+- `tokenExposure`: balances ERC20 en el bloque fijado (techo teórico).
 
 El drenaje medido es un **escenario** (clave comprometida), no una vulnerabilidad.
-La exposición ERC20 es informativa: el PoC mide ETH, no tokens.
+`totalDrainUsd` suma ETH + tokens. Cero drenaje con las funciones candidatas significa
+"con estas llamadas no se movió nada", no "no hay riesgo".
 Para añadir tokens propios, edita el array `tokens` de la red en `shared/chains.js`.
 
 ### Vincular tu wallet (contratos propios en prueba/producción)

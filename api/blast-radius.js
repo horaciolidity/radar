@@ -2,7 +2,8 @@
 import { fetchAbi, fetchProxyImplementation } from '../server/source.js';
 import { buildBlastRadiusTest } from '../server/blastRadius.js';
 import { verifyDeployed } from '../server/harness.js';
-import { currentBlock, ethPriceUsd, findPrivilegedAddresses, inspectRoles, parseConsoleValue, tokenBalancesAt } from '../server/risk.js';
+import { currentBlock, ethPriceUsd, findPrivilegedAddresses, inspectRoles, parseConsoleValue, parseConsoleValues, tokenBalancesAt } from '../server/risk.js';
+import { getChain } from '../shared/chains.js';
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ success: false, error: 'Method not allowed' });
@@ -14,11 +15,17 @@ export default async function handler(req, res) {
     const block = Number(blockNumber) || await currentBlock(network);
     const privilegedList = roleAddress ? [String(roleAddress).trim()] : await findPrivilegedAddresses(abi, network, address, block);
     if (!privilegedList.length) return res.status(200).json({ success: true, evidence: { status: 'NO_PRIVILEGED_ADDRESS', verdict: 'Sin owner/operator/admin resoluble.' } });
-    const built = buildBlastRadiusTest(abi, address, privilegedList);
+    const chainTokens = getChain(network)?.tokens || [];
+    const built = buildBlastRadiusTest(abi, address, privilegedList, chainTokens);
     const evidence = await verifyDeployed({ address, network, testCode: built.code, blockNumber: block });
     const deltaWei = BigInt(parseConsoleValue(evidence.logs) || 0);
     const price = await ethPriceUsd();
     const deltaEth = Number(deltaWei) / 1e18;
+    const tokenDeltas = parseConsoleValues(evidence.logs).slice(0, -1);
+    const tokenDrain = built.tokens.map((symbol, i) => ({
+      symbol,
+      amount: Number(tokenDeltas[i] || 0) / (10 ** (chainTokens[i]?.decimals || 18))
+    }));
     const tokenExposure = await tokenBalancesAt(network, address, block, price).catch(() => []);
     const roleInspection = await inspectRoles(network, privilegedList, block).catch(() => []);
     return res.status(200).json({
@@ -32,6 +39,7 @@ export default async function handler(req, res) {
           roleInspection,
           tokenExposure,
           tokenExposureUsd: tokenExposure.reduce((sum, t) => sum + t.usd, 0),
+          tokenDrain,
           blockNumber: block,
           deltaEth,
           deltaUsd: deltaEth * price,

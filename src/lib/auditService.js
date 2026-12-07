@@ -59,8 +59,8 @@ export const auditService = {
     return data.evidence;
   },
 
-  async scanSurface(address, network, fuzzRuns = 500, blockNumber = null) {
-    const data = await post('/api/surface-scan', { address, network, fuzzRuns, blockNumber });
+  async scanSurface(address, network, fuzzRuns = 500, blockNumber = null, deep = false) {
+    const data = await post('/api/surface-scan', { address, network, fuzzRuns, blockNumber, deep });
     return data.evidence;
   },
 

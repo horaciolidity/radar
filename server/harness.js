@@ -8,7 +8,7 @@ import { findForge } from '../shared/forge.js';
 import { getChain } from '../shared/chains.js';
 
 const ANSI = /\x1B\[[0-9;]*m/g;
-const TIMEOUT_MS = 45000;
+const TIMEOUT_MS = 180000;
 const FOUNDRY_TOML = [
   '[profile.default]',
   'src = "src"',
@@ -101,7 +101,7 @@ function execute(dir, forge, args, extra, testCode) {
   const r = spawnSync(forge.bin, args, {
     cwd: dir,
     encoding: 'utf8',
-    shell: process.platform === 'win32',
+    shell: process.platform === 'win32' && !/[\\/]/.test(forge.bin),
     timeout: TIMEOUT_MS,
     maxBuffer: 4 * 1024 * 1024
   });

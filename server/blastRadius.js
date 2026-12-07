@@ -16,7 +16,7 @@ function blastArgExpr(input) {
 
 const DRAIN_NAMES = /withdraw|drain|sweep|rescue|transfer|send|collect|settle|claim|move|upgradeTo|execute|call|emergency/i;
 
-export function buildBlastRadiusTest(abi, address, privilegedAddresses = [], maxFunctions = 24) {
+export function buildBlastRadiusTest(abi, address, privilegedAddresses = [], tokens = [], maxFunctions = 24) {
   const candidates = (Array.isArray(abi) ? abi : [])
     .filter(item => item.type === 'function'
       && item.stateMutability !== 'view'
@@ -33,6 +33,7 @@ export function buildBlastRadiusTest(abi, address, privilegedAddresses = [], max
     const value = fn.stateMutability === 'payable' ? '{value: 0}' : '';
     calls.push(
       '        for (uint256 r = 0; r < PRIVILEGED.length; r++) {\n' +
+      '            vm.deal(PRIVILEGED[r], 100 ether);\n' +
       '            vm.prank(PRIVILEGED[r]);\n' +
       `            TARGET.call${value}(abi.encodeWithSignature("${fn.name}(${types})"${args.length ? `, ${args.join(', ')}` : ''}));\n` +
       '        }'
@@ -49,15 +50,32 @@ contract BlastRadiusTest {
     function testExploit() public {
         address[] memory PRIVILEGED = new address[](${(privilegedAddresses || []).length});
 ${(privilegedAddresses || []).map((a, i) => `        PRIVILEGED[${i}] = address(bytes20(hex"${String(a).replace(/^0x/, '')}"));`).join('\n')}
+
+        address[] memory TOKENS = new address[](${tokens.length});
+${tokens.map((t, i) => `        TOKENS[${i}] = address(bytes20(hex"${String(t.address || t).replace(/^0x/, '')}"));`).join('\n')}
+        uint256[] memory tokenBefore = new uint256[](${tokens.length});
+        for (uint256 t = 0; t < TOKENS.length; t++) {
+            (bool okT, bytes memory dT) = TOKENS[t].staticcall(abi.encodeWithSignature("balanceOf(address)", PRIVILEGED[0]));
+            if (okT && dT.length >= 32) tokenBefore[t] = abi.decode(dT, (uint256));
+        }
+
         uint256 beforeBalance = TARGET.balance;
 ${calls.join('\n') || '        // sin funciones candidatas'}
         uint256 afterBalance = TARGET.balance;
+
+        for (uint256 t = 0; t < TOKENS.length; t++) {
+            (bool okT2, bytes memory dT2) = TOKENS[t].staticcall(abi.encodeWithSignature("balanceOf(address)", PRIVILEGED[0]));
+            uint256 tokenAfter = (okT2 && dT2.length >= 32) ? abi.decode(dT2, (uint256)) : 0;
+            console.log(tokenAfter > tokenBefore[t] ? tokenAfter - tokenBefore[t] : 0);
+        }
+
         uint256 drained = beforeBalance > afterBalance ? beforeBalance - afterBalance : 0;
         console.log(drained);
         assert(drained >= 0);
     }
 }
 `,
-    candidates: calls.length
+    candidates: calls.length,
+    tokens: tokens.map(t => t.symbol || 'TOKEN')
   };
 }

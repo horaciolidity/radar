@@ -20,6 +20,8 @@ const AuditPage = ({ roleAddress = '', onRoleChange = () => {} }) => {
     const [analysisSteps, setAnalysisSteps] = useState([]);
     const [surfaceResult, setSurfaceResult] = useState(null);
     const [scanningSurface, setScanningSurface] = useState(false);
+    const [scanningDeep, setScanningDeep] = useState(false);
+    const [scanBlock, setScanBlock] = useState(null);
     const [blastResult, setBlastResult] = useState(null);
     const [scanningBlast, setScanningBlast] = useState(false);
     const linkedWallet = roleAddress;
@@ -63,6 +65,7 @@ const AuditPage = ({ roleAddress = '', onRoleChange = () => {} }) => {
         try {
             const result = await auditService.scanSurface(auditResult.address, auditResult.network);
             setSurfaceResult(result);
+            setScanBlock(result.fork?.blockNumber || null);
         } catch (e) {
             setSurfaceResult({ status: 'ERROR', verdict: e.message });
         } finally {
@@ -70,11 +73,25 @@ const AuditPage = ({ roleAddress = '', onRoleChange = () => {} }) => {
         }
     };
 
+    const runDeepSurface = async () => {
+        if (!auditResult?.address || !auditResult?.network) return;
+        setScanningDeep(true); setSurfaceResult(null);
+        try {
+            const result = await auditService.scanSurface(auditResult.address, auditResult.network, 50, null, true);
+            setSurfaceResult(result);
+            setScanBlock(result.fork?.blockNumber || null);
+        } catch (e) {
+            setSurfaceResult({ status: 'ERROR', verdict: e.message });
+        } finally {
+            setScanningDeep(false);
+        }
+    };
+
     const runBlastRadius = async () => {
         if (!auditResult?.address || !auditResult?.network) return;
         setScanningBlast(true); setBlastResult(null);
         try {
-            const result = await auditService.scanBlastRadius(auditResult.address, auditResult.network, linkedWallet.trim() || null);
+            const result = await auditService.scanBlastRadius(auditResult.address, auditResult.network, linkedWallet.trim() || null, scanBlock);
             setBlastResult(result);
         } catch (e) {
             setBlastResult({ status: 'ERROR', verdict: e.message });
@@ -98,6 +115,7 @@ const AuditPage = ({ roleAddress = '', onRoleChange = () => {} }) => {
         setAuditResult(null);
         setSurfaceResult(null);
         setBlastResult(null);
+        setScanBlock(null);
 
         try {
             addStep(`Analizando ${inputMode === 'address' ? address : 'código manual'}...`, 'loading');
@@ -327,6 +345,15 @@ const AuditPage = ({ roleAddress = '', onRoleChange = () => {} }) => {
                             )}
                             {auditResult.address && (
                                 <button
+                                    onClick={runDeepSurface}
+                                    disabled={scanningDeep}
+                                    className="flex items-center gap-2 px-4 py-2 bg-yellow-500/10 hover:bg-yellow-500/20 border border-yellow-500/20 rounded-xl text-xs font-bold text-yellow-400 transition-all uppercase tracking-wider"
+                                >
+                                    <Zap size={14} /> {scanningDeep ? 'Probando con montos reales...' : 'Pruebas concretas (deep)'}
+                                </button>
+                            )}
+                            {auditResult.address && (
+                                <button
                                     onClick={runBlastRadius}
                                     disabled={scanningBlast}
                                     className="flex items-center gap-2 px-4 py-2 bg-red-500/10 hover:bg-red-500/20 border border-red-500/20 rounded-xl text-xs font-bold text-red-400 transition-all uppercase tracking-wider"
@@ -389,6 +416,9 @@ const AuditPage = ({ roleAddress = '', onRoleChange = () => {} }) => {
                                     <div>Balance del contrato: {blastResult.blastRadius.targetEth?.toFixed(6)} ETH · bloque {blastResult.blastRadius.blockNumber} · {blastResult.blastRadius.candidates} funciones candidatas</div>
                                     {blastResult.blastRadius.tokenExposure?.length > 0 && (
                                         <div>ERC20 expuestos: {blastResult.blastRadius.tokenExposure.map(t => `${t.amount.toFixed(2)} ${t.symbol}`).join(', ')} ≈ ${blastResult.blastRadius.tokenExposureUsd?.toFixed(2)}</div>
+                                    )}
+                                    {blastResult.blastRadius.tokenDrain?.some(t => t.amount > 0) && (
+                                        <div className="text-red-400">ERC20 drenados: {blastResult.blastRadius.tokenDrain.filter(t => t.amount > 0).map(t => `${t.amount.toFixed(2)} ${t.symbol}`).join(', ')} ≈ ${blastResult.blastRadius.tokenDrainUsd?.toFixed(2)}</div>
                                     )}
                                     {blastResult.blastRadius.roleInspection?.map(r => (
                                         <div key={r.address} className={r.risk === 'EOA_SINGLE_POINT' ? 'text-red-400' : 'text-primary'}>

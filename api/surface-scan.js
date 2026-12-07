@@ -1,18 +1,22 @@
 // Serverless (Vercel). Sin forge: devuelve TOOL_UNAVAILABLE, nunca superficie "limpia".
 import { fetchAbi, fetchProxyImplementation } from '../server/source.js';
+import { getChain } from '../shared/chains.js';
 import { buildExternalSurfaceTest } from '../server/externalSurface.js';
 import { verifyDeployed } from '../server/harness.js';
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ success: false, error: 'Method not allowed' });
-  const { address, network, fuzzRuns, blockNumber } = req.body || {};
+  const { address, network, fuzzRuns, blockNumber, deep } = req.body || {};
   if (!address || !network) return res.status(400).json({ success: false, error: 'address y network son obligatorios' });
   try {
     const runs = Math.min(Math.max(Number(fuzzRuns) || 500, 50), 5000);
     const implementation = await fetchProxyImplementation(address, network).catch(() => null);
     const results = [];
     for (const target of [address, implementation].filter(Boolean)) {
-      const built = buildExternalSurfaceTest(await fetchAbi(target, network), target);
+      const built = buildExternalSurfaceTest(await fetchAbi(target, network), target, {
+        deep: !!deep,
+        tokens: deep ? (getChain(network)?.tokens || []) : []
+      });
       const evidence = await verifyDeployed({ address: target, network, testCode: built.code, surface: true, fuzzRuns: runs, blockNumber: Number(blockNumber) || undefined });
       results.push({ target, status: evidence.status, functionsScanned: built.functionsScanned, logs: evidence.logs });
     }

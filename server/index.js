@@ -7,8 +7,9 @@ import { hasKey, MODEL, runAudit, runExploit, runForkExploit, runUpgrade } from 
 import { verifyExploit, verifyDeployed } from './harness.js';
 import { fetchAbi, fetchProxyImplementation } from './source.js';
 import { buildExternalSurfaceTest } from './externalSurface.js';
+import { getChain } from '../shared/chains.js';
 import { buildBlastRadiusTest } from './blastRadius.js';
-import { currentBlock, ethBalanceAt, ethPriceUsd, findPrivilegedAddresses, inspectRoles, parseConsoleValue, tokenBalancesAt } from './risk.js';
+import { currentBlock, ethBalanceAt, ethPriceUsd, findPrivilegedAddresses, inspectRoles, parseConsoleValue, parseConsoleValues, tokenBalancesAt } from './risk.js';
 
 const app = express();
 const PORT = process.env.PORT || 3001;
@@ -139,7 +140,7 @@ app.post('/api/verify-deployed', async (req, res) => {
 
 // Escaneo de superficie externa: fuzz sobre TODAS las funciones públicas del ABI.
 app.post('/api/surface-scan', async (req, res) => {
-  const { address, network, fuzzRuns, blockNumber } = req.body || {};
+  const { address, network, fuzzRuns, blockNumber, deep } = req.body || {};
   if (!address || !network) return fail(res, 400, 'address y network son obligatorios');
   try {
     const pinnedBlock = Number(blockNumber) || null;
@@ -150,7 +151,10 @@ app.post('/api/surface-scan', async (req, res) => {
 
     for (const target of targets) {
       const abi = await fetchAbi(target, network);
-      const built = buildExternalSurfaceTest(abi, target);
+      const built = buildExternalSurfaceTest(abi, target, {
+        deep: !!deep,
+        tokens: deep ? (getChain(network)?.tokens || []) : []
+      });
       const evidence = await verifyDeployed({
         address: target,
         network,
@@ -165,6 +169,7 @@ app.post('/api/surface-scan', async (req, res) => {
         exitCode: evidence.exitCode,
         functionsScanned: built.functionsScanned,
         functionsSkipped: built.functionsSkipped,
+        deep: !!deep,
         blockNumber: evidence.fork?.blockNumber || null,
         logs: evidence.logs
       });
@@ -186,7 +191,7 @@ app.post('/api/surface-scan', async (req, res) => {
         fork: { network, address, implementation, blockNumber: pinnedBlock || results[0]?.blockNumber || null },
         verdict: `${targets.length} objetivo(s) escaneados (proxy + implementación). Estado global: ${worst}.`
           + (worst === 'SURFACE_CLEAN' ? ' Ninguna función pública permitió drenar ETH ni alterar el supply desde un actor aleatorio.' : ''),
-        surface: { targets: results, fuzzRuns: runs, proxy: !!implementation },
+        surface: { targets: results, fuzzRuns: runs, proxy: !!implementation, deep: !!deep },
         logs: results.map(r => `--- ${r.target} [${r.status}] ---\n${r.logs}`).join('\n\n')
       }
     });
@@ -217,10 +222,19 @@ app.post('/api/blast-radius', async (req, res) => {
       });
     }
 
-    const built = buildBlastRadiusTest(abi, address, privilegedList);
+    const chainTokens = getChain(network)?.tokens || [];
+    const built = buildBlastRadiusTest(abi, address, privilegedList, chainTokens);
     const evidence = await verifyDeployed({ address, network, testCode: built.code, blockNumber: block });
     const balanceWei = await ethBalanceAt(network, address, block).catch(() => 0n);
     const deltaWei = BigInt(parseConsoleValue(evidence.logs) || 0);
+    const consoleValues = parseConsoleValues(evidence.logs);
+    const tokenDeltas = consoleValues.slice(0, -1);
+    const tokenDrain = built.tokens.map((symbol, i) => {
+      const raw = tokenDeltas[i] || 0;
+      const amount = Number(raw) / (10 ** (chainTokens[i]?.decimals || 18));
+      const usd = ['USDT', 'USDC', 'DAI'].includes(symbol) ? amount : amount * 0;
+      return { symbol, amount, usd, raw: String(raw) };
+    });
     const price = await ethPriceUsd();
     const deltaEth = Number(deltaWei) / 1e18;
     const targetEth = Number(balanceWei) / 1e18;
@@ -238,6 +252,9 @@ app.post('/api/blast-radius', async (req, res) => {
           roleInspection,
           tokenExposure,
           tokenExposureUsd: tokenExposure.reduce((sum, t) => sum + t.usd, 0),
+          tokenDrain,
+          tokenDrainUsd: tokenDrain.reduce((sum, t) => sum + t.usd, 0),
+          totalDrainUsd: (Number(deltaWei) / 1e18) * price + tokenDrain.reduce((sum, t) => sum + t.usd, 0),
           implementation,
           blockNumber: block,
           targetEth,
@@ -249,7 +266,7 @@ app.post('/api/blast-radius', async (req, res) => {
           coverage: `${built.candidates} funciones candidatas del ABI`
         },
         verdict: evidence.status === 'CONFIRMED'
-          ? `Con ${privilegedList.length} rol(es) privilegiados comprometidos, el PoC drenó ${deltaEth.toFixed(6)} ETH (${(deltaEth * price).toFixed(2)} USD) de un total de ${targetEth.toFixed(6)} ETH. Exposición ERC20 adicional: ${tokenExposure.map(t => `${t.amount.toFixed(2)} ${t.symbol}`).join(', ') || 'ninguna de la lista'} (${tokenExposure.reduce((s, t) => s + t.usd, 0).toFixed(2)} USD). Roles tipo EOA (punto único de fallo): ${roleInspection.filter(r => r.risk === 'EOA_SINGLE_POINT').length}.`
+          ? `Con ${privilegedList.length} rol(es) privilegiados comprometidos, el PoC drenó ${deltaEth.toFixed(6)} ETH (${(deltaEth * price).toFixed(2)} USD) de un total de ${targetEth.toFixed(6)} ETH. Drenaje ERC20 medido: ${tokenDrain.filter(t => t.amount > 0).map(t => `${t.amount.toFixed(2)} ${t.symbol}`).join(', ') || 'ninguno con estas funciones'}. Exposición ERC20: ${tokenExposure.reduce((s, t) => s + t.usd, 0).toFixed(2)} USD. Roles EOA: ${roleInspection.filter(r => r.risk === 'EOA_SINGLE_POINT').length}.`
           : 'No se pudo medir el drenaje; revisa los logs.'
       }
     });

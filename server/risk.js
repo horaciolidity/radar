@@ -154,6 +154,14 @@ export async function inspectRoles(network, addresses, blockNumber) {
   return out;
 }
 
+export function parseConsoleValues(logs) {
+  const text = String(logs || '');
+  const marker = text.lastIndexOf('Logs:');
+  if (marker < 0) return [];
+  const block = text.slice(marker + 5).split(/Suite result/)[0];
+  return (block.match(/\b\d+\b/g) || []).map(Number);
+}
+
 export function parseConsoleValue(logs) {
   const matches = String(logs || '').match(/Logs:\s*(?:\r?\n)?\s*(\d+)/g);
   if (!matches?.length) return null;
