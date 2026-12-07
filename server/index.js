@@ -10,7 +10,7 @@ import { buildExternalSurfaceTest } from './externalSurface.js';
 import { getChain } from '../shared/chains.js';
 import { assertBroadcastAllowed, broadcastTestnet } from './broadcast.js';
 import { buildBlastRadiusTest } from './blastRadius.js';
-import { currentBlock, ethBalanceAt, ethPriceUsd, findPrivilegedAddresses, inspectRoles, parseConsoleValue, parseConsoleValues, tokenBalancesAt } from './risk.js';
+import { balanceOfAt, currentBlock, ethBalanceAt, ethPriceUsd, findPrivilegedAddresses, inspectRoles, parseConsoleValue, parseConsoleValues, tokenBalancesAt } from './risk.js';
 
 const app = express();
 const PORT = process.env.PORT || 3001;
@@ -227,12 +227,24 @@ app.post('/api/blast-radius', async (req, res) => {
     const capitalWei = useRealBalance && privilegedList[0]
       ? await ethBalanceAt(network, privilegedList[0], block).catch(() => null)
       : null;
-    const built = buildBlastRadiusTest(abi, address, privilegedList, chainTokens, capitalWei);
+    const tokenAmounts = [];
+    for (const token of chainTokens) {
+      try {
+        tokenAmounts.push((await balanceOfAt(network, token.address, privilegedList[0], block)).toString());
+      } catch {
+        tokenAmounts.push('0');
+      }
+    }
+    const built = buildBlastRadiusTest(abi, address, privilegedList, chainTokens, { capitalWei, tokenAmounts });
     const evidence = await verifyDeployed({ address, network, testCode: built.code, blockNumber: block });
     const balanceWei = await ethBalanceAt(network, address, block).catch(() => 0n);
     const deltaWei = BigInt(parseConsoleValue(evidence.logs) || 0);
     const consoleValues = parseConsoleValues(evidence.logs);
     const tokenDeltas = consoleValues.slice(0, -1);
+    const resultReasons = [...built.reasons];
+    if (Number(deltaWei) === 0 && built.ethCalls > 0) {
+      resultReasons.push(`Se ejecutaron ${built.ethCalls} llamadas candidatas a mover ETH, pero el balance del contrato no bajó en esta simulación (puede depender de condiciones como liquidez o tokens en el contrato).`);
+    }
     const tokenDrain = built.tokens.map((symbol, i) => {
       const raw = tokenDeltas[i] || 0;
       const amount = Number(raw) / (10 ** (chainTokens[i]?.decimals || 18));
@@ -272,10 +284,11 @@ app.post('/api/blast-radius', async (req, res) => {
           deltaUsd: deltaEth * price,
           ethPriceUsd: price,
           candidates: built.candidates,
-          coverage: `${built.candidates} funciones candidatas del ABI`
+          coverage: `${built.candidates} llamadas (${built.tokenCalls} ERC20, ${built.ethCalls} ETH) sobre ${chainTokens.length} tokens`,
+          reasons: resultReasons
         },
         verdict: evidence.status === 'CONFIRMED'
-          ? `Con ${privilegedList.length} rol(es) privilegiados comprometidos y capital ${capitalWei !== null ? `real de ${(Number(capitalWei) / 1e18).toFixed(6)} ETH` : 'simulado de 100 ETH'}, el PoC drenó ${deltaEth.toFixed(6)} ETH (${(deltaEth * price).toFixed(2)} USD) de un total de ${targetEth.toFixed(6)} ETH. Drenaje ERC20 medido: ${tokenDrain.filter(t => t.amount > 0).map(t => `${t.amount.toFixed(2)} ${t.symbol}`).join(', ') || 'ninguno con estas funciones'}. Exposición ERC20: ${tokenExposure.reduce((s, t) => s + t.usd, 0).toFixed(2)} USD. Roles EOA: ${roleInspection.filter(r => r.risk === 'EOA_SINGLE_POINT').length}.`
+          ? `Con ${privilegedList.length} rol(es) privilegiados comprometidos y capital ${capitalWei !== null ? `real de ${(Number(capitalWei) / 1e18).toFixed(6)} ETH` : 'simulado de 100 ETH'}, el PoC drenó ${deltaEth.toFixed(6)} ETH (${(deltaEth * price).toFixed(2)} USD) de un total de ${targetEth.toFixed(6)} ETH. Drenaje ERC20 medido: ${tokenDrain.filter(t => t.amount > 0).map(t => `${t.amount.toFixed(2)} ${t.symbol}`).join(', ') || 'ninguno con estas funciones'}. Exposición ERC20: ${tokenExposure.reduce((s, t) => s + t.usd, 0).toFixed(2)} USD. Roles EOA: ${roleInspection.filter(r => r.risk === 'EOA_SINGLE_POINT').length}. Razones del resultado: ${resultReasons.join(' | ')}`
           : 'No se pudo medir el drenaje; revisa los logs.'
       }
     });

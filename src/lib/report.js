@@ -135,6 +135,8 @@ export function reportToHtml(report) {
   ${field('Drenaje ERC20', report.blastRadius?.blastRadius?.tokenDrain)}
   ${field('Exposición ERC20', report.blastRadius?.blastRadius?.tokenExposure)}
   ${field('Veredicto', report.blastRadius?.verdict)}
+  ${field('Razones del resultado', (report.blastRadius?.blastRadius?.reasons || []).join('\n'))}
+  ${field('Cobertura', report.blastRadius?.blastRadius?.coverage)}
   ${report.blastRadius?.logs ? codeBlock('Logs de blast radius', report.blastRadius.logs) : ''}
 </section>
 ${codeBlock('Código fuente auditado', report.sourceCode)}

@@ -486,6 +486,11 @@ const AuditPage = ({ roleAddress = '', onRoleChange = () => {} }) => {
                                 </div>
                             )}
                             <div className="normal-case tracking-normal text-zinc-400 mt-2">{blastResult.verdict}</div>
+                            {blastResult.blastRadius?.reasons?.length > 0 && (
+                                <ul className="mt-2 normal-case tracking-normal text-[10px] text-zinc-500 list-disc list-inside space-y-1">
+                                    {blastResult.blastRadius.reasons.map((reason, i) => <li key={i}>{reason}</li>)}
+                                </ul>
+                            )}
                         </div>
                     )}
 

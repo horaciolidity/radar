@@ -100,6 +100,13 @@ export async function ethPriceUsd() {
   }
 }
 
+export async function balanceOfAt(network, tokenAddress, holder, blockNumber) {
+  const selector = await keccakSelector('balanceOf(address)');
+  const data = selector + holder.slice(2).toLowerCase().padStart(64, '0');
+  const raw = await rpcAny(network, 'eth_call', [{ to: tokenAddress, data }, `0x${blockNumber.toString(16)}`]);
+  return BigInt(raw);
+}
+
 export async function tokenBalancesAt(network, holder, blockNumber, ethPrice = 0) {
   const chain = getChain(network);
   const tokens = chain?.tokens || [];

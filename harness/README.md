@@ -135,6 +135,11 @@ resultado de la auditoría y sirve para cualquier red del registro.
 El drenaje medido es un **escenario** (clave comprometida), no una vulnerabilidad.
 `totalDrainUsd` suma ETH + tokens. Cero drenaje con las funciones candidatas significa
 "con estas llamadas no se movió nada", no "no hay riesgo".
+
+El resultado incluye un array `reasons` que explica **por qué salió cero**: por ejemplo
+"el rol no tiene saldo en los tokens del registro" o "ninguna candidata mueve ETH del
+contrato". Las razones se muestran en la UI y en el informe exportado. **El veredicto
+sigue saliendo solo de `forge test`**: las razones explican, no deciden.
 Para añadir tokens propios, edita el array `tokens` de la red en `shared/chains.js`.
 
 ### Vincular tu wallet (contratos propios en prueba/producción)

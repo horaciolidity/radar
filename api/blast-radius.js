@@ -2,7 +2,7 @@
 import { fetchAbi, fetchProxyImplementation } from '../server/source.js';
 import { buildBlastRadiusTest } from '../server/blastRadius.js';
 import { verifyDeployed } from '../server/harness.js';
-import { currentBlock, ethBalanceAt, ethPriceUsd, findPrivilegedAddresses, inspectRoles, parseConsoleValue, parseConsoleValues, tokenBalancesAt } from '../server/risk.js';
+import { balanceOfAt, currentBlock, ethBalanceAt, ethPriceUsd, findPrivilegedAddresses, inspectRoles, parseConsoleValue, parseConsoleValues, tokenBalancesAt } from '../server/risk.js';
 import { getChain } from '../shared/chains.js';
 
 export default async function handler(req, res) {
@@ -17,7 +17,12 @@ export default async function handler(req, res) {
     if (!privilegedList.length) return res.status(200).json({ success: true, evidence: { status: 'NO_PRIVILEGED_ADDRESS', verdict: 'Sin owner/operator/admin resoluble.' } });
     const chainTokens = getChain(network)?.tokens || [];
     const capitalWei = useRealBalance && privilegedList[0] ? await ethBalanceAt(network, privilegedList[0], block).catch(() => null) : null;
-    const built = buildBlastRadiusTest(abi, address, privilegedList, chainTokens, capitalWei);
+    const tokenAmounts = [];
+    for (const token of chainTokens) {
+      try { tokenAmounts.push((await balanceOfAt(network, token.address, privilegedList[0], block)).toString()); }
+      catch { tokenAmounts.push('0'); }
+    }
+    const built = buildBlastRadiusTest(abi, address, privilegedList, chainTokens, { capitalWei, tokenAmounts });
     const evidence = await verifyDeployed({ address, network, testCode: built.code, blockNumber: block });
     const deltaWei = BigInt(parseConsoleValue(evidence.logs) || 0);
     const price = await ethPriceUsd();
@@ -45,7 +50,8 @@ export default async function handler(req, res) {
           blockNumber: block,
           deltaEth,
           deltaUsd: deltaEth * price,
-          candidates: built.candidates
+          candidates: built.candidates,
+          reasons: built.reasons
         },
         verdict: `Drenaje medido: ${deltaEth.toFixed(6)} ETH (${(deltaEth * price).toFixed(2)} USD).`
       }
