@@ -72,5 +72,6 @@ Esta herramienta es una **compuerta**, no una garantía. Para decidir con fondos
 1. ✅ Verificar contra **bytecode desplegado** (fork a un bloque fijado), no solo contra el código pegado. Ver `harness/README.md`.
 2. ✅ Correr invariantes con fuzz (`--fuzz-runs`) sobre la superficie pública: botón **Atacante externo (fuzz)** en el Auditor.
 3. Añadir análisis estático (Slither/Aderyn) como señal separada, nunca como veredicto.
-4. Exigir revisión humana de los PoC `CONFIRMED` y commit + hash de logs en la evidencia.
-5. Para montos grandes, auditoría externa independiente. Un audit automático no sustituye una firma humana.
+4. ✅ Gate de CI: `.github/workflows/contract-gate.yml` bloquea push/PR si una invariante falla o falta evidencia.
+5. Exigir revisión humana de los PoC `CONFIRMED` y commit + hash de logs en la evidencia.
+6. Para montos grandes, auditoría externa independiente. Un audit automático no sustituye una firma humana.

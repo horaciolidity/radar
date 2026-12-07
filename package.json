@@ -10,7 +10,8 @@
     "preview": "vite preview",
     "server": "npm --prefix server run dev",
     "test:contracts": "node harness/runner.mjs --project harness/example --json harness/evidence/vulnerable.json",
-    "test:contracts:fixed": "node harness/runner.mjs --project harness/example-fixed --json harness/evidence/fixed.json"
+    "test:contracts:fixed": "node harness/runner.mjs --project harness/example-fixed --json harness/evidence/fixed.json",
+    "verify:contracts": "node harness/runner.mjs --project harness/example-fixed --json harness/evidence/ci.json"
   },
   "dependencies": {
     "@google/generative-ai": "^0.21.0",

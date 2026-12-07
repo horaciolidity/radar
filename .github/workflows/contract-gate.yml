@@ -1,0 +1,39 @@
+name: Contract gate
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  forge-gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install Foundry
+        uses: foundry-rs/foundry-toolchain@v1
+
+      - name: Install dependencies
+        run: npm ci
+
+      # Salidas del runner: 0 = GREEN, 1 = RED (invariante rota), 2 = error/sin herramienta.
+      # Cualquier valor distinto de 0 bloquea el job: nunca se aprueba con evidencia ausente.
+      - name: Run invariant gate
+        env:
+          CONTRACT_PROJECT: ${{ vars.CONTRACT_PROJECT }}
+        run: |
+          PROJECT="${CONTRACT_PROJECT:-harness/example-fixed}"
+          node harness/runner.mjs --project "$PROJECT" --json harness/evidence/ci.json
+
+      - name: Publish evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: contract-evidence
+          path: harness/evidence/*.json
+          if-no-files-found: ignore

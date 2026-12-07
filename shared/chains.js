@@ -85,6 +85,79 @@ export const CHAINS = {
       { symbol: 'USDC', address: '0x0b2C639c533813f4Aa9D7837CAf62653d097Ff85', decimals: 6 },
       { symbol: 'USDT', address: '0x94b008aA00579c1307B0EF2c499aD98a8ce58e58', decimals: 6 }
     ]
+  },
+
+  'Ethereum Sepolia': {
+    chainId: 11155111,
+    native: 'ETH',
+    coingecko: 'ethereum',
+    fallbackPrice: 2300,
+    explorer: 'sepolia',
+    testnet: true,
+    rpc: ['https://sepolia.drpc.org', 'https://rpc.sepolia.org', 'https://ethereum-sepolia.publicnode.com'],
+    factory: '0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D',
+    wrapped: '0xfff9976782d46cc05630d1f6ebab18b1114a25062',
+    tokens: []
+  },
+  'Optimism Sepolia': {
+    chainId: 11155420,
+    native: 'ETH',
+    coingecko: 'ethereum',
+    fallbackPrice: 2300,
+    explorer: 'optimistic-sepolia',
+    testnet: true,
+    rpc: ['https://sepolia.optimism.io', 'https://optimism-sepolia.publicnode.com'],
+    factory: '0x0000000000000000000000000000000000000000',
+    wrapped: '0x4200000000000000000000000000000000000006',
+    tokens: []
+  },
+  'Base Sepolia': {
+    chainId: 84532,
+    native: 'ETH',
+    coingecko: 'ethereum',
+    fallbackPrice: 2300,
+    explorer: 'base-sepolia',
+    testnet: true,
+    rpc: ['https://sepolia.base.org', 'https://base-sepolia.publicnode.com'],
+    factory: '0x0000000000000000000000000000000000000000',
+    wrapped: '0x4200000000000000000000000000000000000006',
+    tokens: []
+  },
+  'Arbitrum Sepolia': {
+    chainId: 421614,
+    native: 'ETH',
+    coingecko: 'ethereum',
+    fallbackPrice: 2300,
+    explorer: 'arbiscan-sepolia',
+    testnet: true,
+    rpc: ['https://sepolia-rollup.arbitrum.io/rpc', 'https://arbitrum-sepolia.publicnode.com'],
+    factory: '0x0000000000000000000000000000000000000000',
+    wrapped: '0x4200000000000000000000000000000000000006',
+    tokens: []
+  },
+  'Polygon Amoy': {
+    chainId: 80002,
+    native: 'MATIC',
+    coingecko: 'matic-network',
+    fallbackPrice: 0.4,
+    explorer: 'polygon-amoy',
+    testnet: true,
+    rpc: ['https://rpc-amoy.polygon.technology', 'https://polygon-amoy.publicnode.com'],
+    factory: '0x0000000000000000000000000000000000000000',
+    wrapped: '0x19C6533970201a4c8A11f4c6a3994A0Ad7b29287',
+    tokens: []
+  },
+  'BSC Testnet': {
+    chainId: 97,
+    native: 'BNB',
+    coingecko: 'binancecoin',
+    fallbackPrice: 600,
+    explorer: 'bsc-testnet',
+    testnet: true,
+    rpc: ['https://data-seed-prebsc-1-s1.binance.org:8545', 'https://bsc-testnet.publicnode.com'],
+    factory: '0x0000000000000000000000000000000000000000',
+    wrapped: '0xae13d989daC2f0dEbFf460aC112a837C89BAa7cd',
+    tokens: []
   }
 };
 

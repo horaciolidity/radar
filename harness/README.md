@@ -150,6 +150,27 @@ El botón **Auditoría completa** encadena, en orden y sobre el **mismo bloque**
 hipótesis de IA → superficie externa (fuzz) → blast radius. La secuencia no cambia
 la validez de cada evidencia, pero hace comparables los tres resultados.
 
+## Gate de CI
+
+`.github/workflows/contract-gate.yml` corre en push/PR:
+
+1. Instala Foundry con `foundry-toolchain`.
+2. Ejecuta `node harness/runner.mjs --project <proyecto>`.
+3. Cualquier salida distinta de `0` **bloquea** el job (RED, ERROR o sin herramienta).
+4. Sube `harness/evidence/*.json` como artefacto.
+
+Configura el variable de repositorio `CONTRACT_PROJECT` con la ruta de tu repo
+Foundry dentro del workspace (por defecto usa `harness/example-fixed`, que es GREEN).
+Localmente: `npm run verify:contracts`.
+
+## Testnet vs mainnet
+
+El registro incluye testnets (Sepolia, OP Sepolia, Base Sepolia, Arbitrum Sepolia,
+Polygon Amoy, BSC Testnet). **Los resultados no son intercambiables**: dirección,
+bytecode, roles, balances y liquidez son distintos. Corre la misma secuencia en la
+testnet primero y luego en mainnet con la dirección real; el fork de mainnet a bloque
+fijado es el que cuenta para decisiones de capital.
+
 ## Seguridad de la ejecución
 
 - Los tests del endpoint `/api/verify-exploit` corren en un directorio temporal.

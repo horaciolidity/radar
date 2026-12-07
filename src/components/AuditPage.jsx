@@ -7,7 +7,7 @@ import { supabase } from '../lib/supabase';
 import { cn } from '../lib/utils';
 import { auditService } from '../lib/auditService';
 import { computeConfirmedScore } from '../../shared/audit.js';
-import { NETWORK_NAMES } from '../../shared/chains.js';
+import { CHAINS, NETWORK_NAMES } from '../../shared/chains.js';
 
 const AuditPage = ({ roleAddress = '', onRoleChange = () => {} }) => {
     const [inputMode, setInputMode] = useState('address'); // 'address' | 'manual'
@@ -197,7 +197,7 @@ const AuditPage = ({ roleAddress = '', onRoleChange = () => {} }) => {
                                             onChange={(e) => setNetwork(e.target.value)}
                                             className="w-full bg-surface-lighter border border-white/10 rounded-xl px-4 py-3 text-white focus:outline-none focus:ring-2 ring-primary/50 appearance-none cursor-pointer"
                                         >
-                                            {NETWORKS.map(nw => <option key={nw} value={nw}>{nw}</option>)}
+                                            {NETWORKS.map(nw => <option key={nw} value={nw}>{nw}{CHAINS[nw]?.testnet ? ' (testnet)' : ''}</option>)}
                                         </select>
                                     </div>
                                     <div className="flex-[2] space-y-2">
