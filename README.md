@@ -65,6 +65,14 @@ Requiere Foundry. Detalles en `harness/README.md`.
 `/api/health` reporta `aiKeyPresent` pero no valida la clave: una clave inválida se detecta
 al primer uso y devuelve un error explícito.
 
+## Informe exportable
+
+En el resultado del Auditor, **Descargar informe** genera un HTML autocontenido
+(imprimible a PDF) y **JSON** genera la evidencia estructurada. Incluyen hallazgos,
+PoCs externos y privilegiados, **el código exactamente ejecutado**, logs reales,
+bloque, hash del bytecode, superficie externa, blast radius y la nota de límites.
+Nada se sube: el reporte se arma en el navegador.
+
 ## Antes de invertir dinero
 
 Esta herramienta es una **compuerta**, no una garantía. Para decidir con fondos reales:

@@ -8,6 +8,7 @@ import { cn } from '../lib/utils';
 import { auditService } from '../lib/auditService';
 import { computeConfirmedScore } from '../../shared/audit.js';
 import { CHAINS, NETWORK_NAMES } from '../../shared/chains.js';
+import { buildReport, downloadHtmlReport, downloadJsonReport } from '../lib/report.js';
 
 const AuditPage = ({ roleAddress = '', onRoleChange = () => {} }) => {
     const [inputMode, setInputMode] = useState('address'); // 'address' | 'manual'
@@ -140,6 +141,14 @@ const AuditPage = ({ roleAddress = '', onRoleChange = () => {} }) => {
     };
 
     const runAudit = async () => { await executeAudit(); };
+
+    const makeReport = () => buildReport({
+        audit: auditResult,
+        surface: surfaceResult,
+        blast: blastResult,
+        wallet: linkedWallet,
+        useRealBalance
+    });
 
     const runFullSequence = async () => {
         const result = await executeAudit();
@@ -372,8 +381,17 @@ const AuditPage = ({ roleAddress = '', onRoleChange = () => {} }) => {
                                     <ShieldAlert size={14} /> {scanningBlast ? 'Midiendo blast radius...' : 'Blast radius (operador)'}
                                 </button>
                             )}
-                            <button className="flex items-center gap-2 px-4 py-2 bg-surface hover:bg-white/5 border border-white/5 rounded-xl text-xs font-bold text-zinc-400 transition-all">
-                                <Terminal size={14} /> Export Report
+                            <button
+                                onClick={() => downloadHtmlReport(makeReport())}
+                                className="flex items-center gap-2 px-4 py-2 bg-primary/10 hover:bg-primary/20 border border-primary/20 rounded-xl text-xs font-bold text-primary transition-all uppercase tracking-wider"
+                            >
+                                <Terminal size={14} /> Descargar informe
+                            </button>
+                            <button
+                                onClick={() => downloadJsonReport(makeReport())}
+                                className="flex items-center gap-2 px-4 py-2 bg-surface hover:bg-white/5 border border-white/5 rounded-xl text-xs font-bold text-zinc-400 transition-all"
+                            >
+                                <Database size={14} /> JSON
                             </button>
                         </div>
                     </div>
