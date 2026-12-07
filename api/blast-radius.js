@@ -2,12 +2,12 @@
 import { fetchAbi, fetchProxyImplementation } from '../server/source.js';
 import { buildBlastRadiusTest } from '../server/blastRadius.js';
 import { verifyDeployed } from '../server/harness.js';
-import { currentBlock, ethPriceUsd, findPrivilegedAddresses, inspectRoles, parseConsoleValue, parseConsoleValues, tokenBalancesAt } from '../server/risk.js';
+import { currentBlock, ethBalanceAt, ethPriceUsd, findPrivilegedAddresses, inspectRoles, parseConsoleValue, parseConsoleValues, tokenBalancesAt } from '../server/risk.js';
 import { getChain } from '../shared/chains.js';
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ success: false, error: 'Method not allowed' });
-  const { address, network, roleAddress, blockNumber } = req.body || {};
+  const { address, network, roleAddress, blockNumber, useRealBalance } = req.body || {};
   if (!address || !network) return res.status(400).json({ success: false, error: 'address y network son obligatorios' });
   try {
     const implementation = await fetchProxyImplementation(address, network).catch(() => null);
@@ -16,7 +16,8 @@ export default async function handler(req, res) {
     const privilegedList = roleAddress ? [String(roleAddress).trim()] : await findPrivilegedAddresses(abi, network, address, block);
     if (!privilegedList.length) return res.status(200).json({ success: true, evidence: { status: 'NO_PRIVILEGED_ADDRESS', verdict: 'Sin owner/operator/admin resoluble.' } });
     const chainTokens = getChain(network)?.tokens || [];
-    const built = buildBlastRadiusTest(abi, address, privilegedList, chainTokens);
+    const capitalWei = useRealBalance && privilegedList[0] ? await ethBalanceAt(network, privilegedList[0], block).catch(() => null) : null;
+    const built = buildBlastRadiusTest(abi, address, privilegedList, chainTokens, capitalWei);
     const evidence = await verifyDeployed({ address, network, testCode: built.code, blockNumber: block });
     const deltaWei = BigInt(parseConsoleValue(evidence.logs) || 0);
     const price = await ethPriceUsd();
@@ -36,6 +37,7 @@ export default async function handler(req, res) {
         blastRadius: {
           privileged: privilegedList[0],
           privilegedRoles: privilegedList,
+          capital: { source: capitalWei !== null ? 'ON_CHAIN_BALANCE' : 'SIMULATED_100_ETH', wei: capitalWei !== null ? String(capitalWei) : null },
           roleInspection,
           tokenExposure,
           tokenExposureUsd: tokenExposure.reduce((sum, t) => sum + t.usd, 0),

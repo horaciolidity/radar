@@ -16,7 +16,7 @@ function blastArgExpr(input) {
 
 const DRAIN_NAMES = /withdraw|drain|sweep|rescue|transfer|send|collect|settle|claim|move|upgradeTo|execute|call|emergency/i;
 
-export function buildBlastRadiusTest(abi, address, privilegedAddresses = [], tokens = [], maxFunctions = 24) {
+export function buildBlastRadiusTest(abi, address, privilegedAddresses = [], tokens = [], capitalWei = null, maxFunctions = 24) {
   const candidates = (Array.isArray(abi) ? abi : [])
     .filter(item => item.type === 'function'
       && item.stateMutability !== 'view'
@@ -33,7 +33,7 @@ export function buildBlastRadiusTest(abi, address, privilegedAddresses = [], tok
     const value = fn.stateMutability === 'payable' ? '{value: 0}' : '';
     calls.push(
       '        for (uint256 r = 0; r < PRIVILEGED.length; r++) {\n' +
-      '            vm.deal(PRIVILEGED[r], 100 ether);\n' +
+      `            vm.deal(PRIVILEGED[r], ${capitalWei !== null ? String(capitalWei) : '100 ether'});\n` +
       '            vm.prank(PRIVILEGED[r]);\n' +
       `            TARGET.call${value}(abi.encodeWithSignature("${fn.name}(${types})"${args.length ? `, ${args.join(', ')}` : ''}));\n` +
       '        }'
@@ -76,6 +76,7 @@ ${calls.join('\n') || '        // sin funciones candidatas'}
 }
 `,
     candidates: calls.length,
-    tokens: tokens.map(t => t.symbol || 'TOKEN')
+    tokens: tokens.map(t => t.symbol || 'TOKEN'),
+    capitalWei: capitalWei === null ? null : String(capitalWei)
   };
 }

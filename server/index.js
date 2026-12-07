@@ -202,7 +202,7 @@ app.post('/api/surface-scan', async (req, res) => {
 
 // Blast radius: cuánto puede drenar la clave privilegiada, medido en fork.
 app.post('/api/blast-radius', async (req, res) => {
-  const { address, network, roleAddress, blockNumber } = req.body || {};
+  const { address, network, roleAddress, blockNumber, useRealBalance } = req.body || {};
   if (!address || !network) return fail(res, 400, 'address y network son obligatorios');
   try {
     const implementation = await fetchProxyImplementation(address, network).catch(() => null);
@@ -223,7 +223,10 @@ app.post('/api/blast-radius', async (req, res) => {
     }
 
     const chainTokens = getChain(network)?.tokens || [];
-    const built = buildBlastRadiusTest(abi, address, privilegedList, chainTokens);
+    const capitalWei = useRealBalance && privilegedList[0]
+      ? await ethBalanceAt(network, privilegedList[0], block).catch(() => null)
+      : null;
+    const built = buildBlastRadiusTest(abi, address, privilegedList, chainTokens, capitalWei);
     const evidence = await verifyDeployed({ address, network, testCode: built.code, blockNumber: block });
     const balanceWei = await ethBalanceAt(network, address, block).catch(() => 0n);
     const deltaWei = BigInt(parseConsoleValue(evidence.logs) || 0);
@@ -249,6 +252,11 @@ app.post('/api/blast-radius', async (req, res) => {
         blastRadius: {
           privileged: privilegedList[0],
           privilegedRoles: privilegedList,
+          capital: {
+            source: capitalWei !== null ? 'ON_CHAIN_BALANCE' : 'SIMULATED_100_ETH',
+            wei: capitalWei !== null ? String(capitalWei) : null,
+            eth: capitalWei !== null ? Number(capitalWei) / 1e18 : 100
+          },
           roleInspection,
           tokenExposure,
           tokenExposureUsd: tokenExposure.reduce((sum, t) => sum + t.usd, 0),
@@ -266,7 +274,7 @@ app.post('/api/blast-radius', async (req, res) => {
           coverage: `${built.candidates} funciones candidatas del ABI`
         },
         verdict: evidence.status === 'CONFIRMED'
-          ? `Con ${privilegedList.length} rol(es) privilegiados comprometidos, el PoC drenó ${deltaEth.toFixed(6)} ETH (${(deltaEth * price).toFixed(2)} USD) de un total de ${targetEth.toFixed(6)} ETH. Drenaje ERC20 medido: ${tokenDrain.filter(t => t.amount > 0).map(t => `${t.amount.toFixed(2)} ${t.symbol}`).join(', ') || 'ninguno con estas funciones'}. Exposición ERC20: ${tokenExposure.reduce((s, t) => s + t.usd, 0).toFixed(2)} USD. Roles EOA: ${roleInspection.filter(r => r.risk === 'EOA_SINGLE_POINT').length}.`
+          ? `Con ${privilegedList.length} rol(es) privilegiados comprometidos y capital ${capitalWei !== null ? `real de ${(Number(capitalWei) / 1e18).toFixed(6)} ETH` : 'simulado de 100 ETH'}, el PoC drenó ${deltaEth.toFixed(6)} ETH (${(deltaEth * price).toFixed(2)} USD) de un total de ${targetEth.toFixed(6)} ETH. Drenaje ERC20 medido: ${tokenDrain.filter(t => t.amount > 0).map(t => `${t.amount.toFixed(2)} ${t.symbol}`).join(', ') || 'ninguno con estas funciones'}. Exposición ERC20: ${tokenExposure.reduce((s, t) => s + t.usd, 0).toFixed(2)} USD. Roles EOA: ${roleInspection.filter(r => r.risk === 'EOA_SINGLE_POINT').length}.`
           : 'No se pudo medir el drenaje; revisa los logs.'
       }
     });

@@ -155,6 +155,13 @@ El botón **Connect Wallet** del header llama a `eth_requestAccounts` y rellena 
 ese campo. En el PoC la dirección se usa con `vm.prank` **y como receptora de fondos**
 cuando la función acepta un `address`.
 
+**Capital del atacante.** En fork, `vm.deal` solo modifica la copia local: mainnet no
+se toca. Por defecto se fondea con 100 ETH simulados para que el límite sea la lógica
+del contrato y no el saldo del test. Si marcas **Saldo real**, el backend consulta
+`eth_getBalance` de la wallet vinculada en el bloque fijado y usa **exactamente ese
+saldo** (aunque sean 0.003 ETH). La evidencia indica `capital.source`:
+`ON_CHAIN_BALANCE` o `SIMULATED_100_ETH`.
+
 El botón **Auditoría completa** encadena, en orden y sobre el **mismo bloque**:
 hipótesis de IA → superficie externa (fuzz) → blast radius. La secuencia no cambia
 la validez de cada evidencia, pero hace comparables los tres resultados.

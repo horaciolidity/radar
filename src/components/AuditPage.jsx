@@ -22,6 +22,7 @@ const AuditPage = ({ roleAddress = '', onRoleChange = () => {} }) => {
     const [scanningSurface, setScanningSurface] = useState(false);
     const [scanningDeep, setScanningDeep] = useState(false);
     const [scanBlock, setScanBlock] = useState(null);
+    const [useRealBalance, setUseRealBalance] = useState(false);
     const [blastResult, setBlastResult] = useState(null);
     const [scanningBlast, setScanningBlast] = useState(false);
     const linkedWallet = roleAddress;
@@ -91,7 +92,7 @@ const AuditPage = ({ roleAddress = '', onRoleChange = () => {} }) => {
         if (!auditResult?.address || !auditResult?.network) return;
         setScanningBlast(true); setBlastResult(null);
         try {
-            const result = await auditService.scanBlastRadius(auditResult.address, auditResult.network, linkedWallet.trim() || null, scanBlock);
+            const result = await auditService.scanBlastRadius(auditResult.address, auditResult.network, linkedWallet.trim() || null, scanBlock, useRealBalance);
             setBlastResult(result);
         } catch (e) {
             setBlastResult({ status: 'ERROR', verdict: e.message });
@@ -154,7 +155,8 @@ const AuditPage = ({ roleAddress = '', onRoleChange = () => {} }) => {
                 result.address,
                 result.network,
                 linkedWallet.trim() || null,
-                block
+                block,
+                useRealBalance
             );
             setBlastResult(blast);
         } catch (e) {
@@ -333,6 +335,15 @@ const AuditPage = ({ roleAddress = '', onRoleChange = () => {} }) => {
                                     placeholder="0x..."
                                     className="w-44 bg-surface-lighter border border-white/10 rounded-lg px-3 py-1.5 text-[10px] font-mono text-white placeholder:text-zinc-700 focus:outline-none focus:ring-1 ring-primary/50"
                                 />
+                                <label className="flex items-center gap-1 text-[8px] font-black uppercase tracking-widest text-zinc-500 cursor-pointer">
+                                    <input
+                                        type="checkbox"
+                                        checked={useRealBalance}
+                                        onChange={(e) => setUseRealBalance(e.target.checked)}
+                                        className="accent-primary"
+                                    />
+                                    Saldo real
+                                </label>
                             </div>
                             {auditResult.address && (
                                 <button
@@ -412,6 +423,9 @@ const AuditPage = ({ roleAddress = '', onRoleChange = () => {} }) => {
                             {blastResult.blastRadius && (
                                 <div className="normal-case tracking-normal text-zinc-300 space-y-1">
                                     <div>Roles: <span className="font-mono text-white">{(blastResult.blastRadius.privilegedRoles || [blastResult.blastRadius.privileged]).join(' · ')}</span></div>
+                                    {blastResult.blastRadius.capital && (
+                                        <div>Capital del atacante: {blastResult.blastRadius.capital.source === 'ON_CHAIN_BALANCE' ? `${blastResult.blastRadius.capital.eth?.toFixed(6)} ETH (saldo real en bloque)` : '100 ETH simulados'}</div>
+                                    )}
                                     <div>Drenaje medido: <span className="font-bold text-red-400">{blastResult.blastRadius.deltaEth?.toFixed(6)} ETH</span> ≈ ${blastResult.blastRadius.deltaUsd?.toFixed(2)} USD</div>
                                     <div>Balance del contrato: {blastResult.blastRadius.targetEth?.toFixed(6)} ETH · bloque {blastResult.blastRadius.blockNumber} · {blastResult.blastRadius.candidates} funciones candidatas</div>
                                     {blastResult.blastRadius.tokenExposure?.length > 0 && (

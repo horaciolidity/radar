@@ -64,8 +64,8 @@ export const auditService = {
     return data.evidence;
   },
 
-  async scanBlastRadius(address, network, roleAddress = null, blockNumber = null) {
-    const data = await post('/api/blast-radius', { address, network, roleAddress, blockNumber });
+  async scanBlastRadius(address, network, roleAddress = null, blockNumber = null, useRealBalance = false) {
+    const data = await post('/api/blast-radius', { address, network, roleAddress, blockNumber, useRealBalance });
     return data.evidence;
   },
 
