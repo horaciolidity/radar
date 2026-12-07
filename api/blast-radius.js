@@ -2,7 +2,7 @@
 import { fetchAbi, fetchProxyImplementation } from '../server/source.js';
 import { buildBlastRadiusTest } from '../server/blastRadius.js';
 import { verifyDeployed } from '../server/harness.js';
-import { currentBlock, ethPriceUsd, findPrivilegedAddresses, parseConsoleValue } from '../server/risk.js';
+import { currentBlock, ethPriceUsd, findPrivilegedAddresses, inspectRoles, parseConsoleValue, tokenBalancesAt } from '../server/risk.js';
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ success: false, error: 'Method not allowed' });
@@ -19,12 +19,24 @@ export default async function handler(req, res) {
     const deltaWei = BigInt(parseConsoleValue(evidence.logs) || 0);
     const price = await ethPriceUsd();
     const deltaEth = Number(deltaWei) / 1e18;
+    const tokenExposure = await tokenBalancesAt(network, address, block, price).catch(() => []);
+    const roleInspection = await inspectRoles(network, privilegedList, block).catch(() => []);
     return res.status(200).json({
       success: true,
       evidence: {
         ...evidence,
         status: evidence.status === 'CONFIRMED' ? 'BLAST_MEASURED' : evidence.status,
-        blastRadius: { privileged: privilegedList[0], privilegedRoles: privilegedList, blockNumber: block, deltaEth, deltaUsd: deltaEth * price, candidates: built.candidates },
+        blastRadius: {
+          privileged: privilegedList[0],
+          privilegedRoles: privilegedList,
+          roleInspection,
+          tokenExposure,
+          tokenExposureUsd: tokenExposure.reduce((sum, t) => sum + t.usd, 0),
+          blockNumber: block,
+          deltaEth,
+          deltaUsd: deltaEth * price,
+          candidates: built.candidates
+        },
         verdict: `Drenaje medido: ${deltaEth.toFixed(6)} ETH (${(deltaEth * price).toFixed(2)} USD).`
       }
     });

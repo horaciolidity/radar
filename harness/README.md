@@ -114,6 +114,20 @@ ese fuzz. No cubre cambios de roles, blacklist, allowances, firmas ni lógica de
 Es una compuerta, no una garantía. Ninguna dirección está hardcodeada: se toma del
 resultado de la auditoría y sirve para cualquier red del registro.
 
+## Blast radius (P1)
+
+`POST /api/blast-radius` (botón **Blast radius (operador)**) responde:
+
+- Roles resueltos desde el contrato (`owner`, `operator`, `admin`, `rescuer`, roles OZ).
+- `roleInspection`: si cada rol es EOA (punto único de fallo) o Safe multisig
+  (`threshold/owners` vía `getOwners()` y `getThreshold()`).
+- `deltaEth` / `deltaUsd`: drenaje máximo medido en fork con `vm.prank` sobre cada rol.
+- `tokenExposure`: balances ERC20 de la lista de `shared/chains.js` en el bloque fijado.
+
+El drenaje medido es un **escenario** (clave comprometida), no una vulnerabilidad.
+La exposición ERC20 es informativa: el PoC mide ETH, no tokens.
+Para añadir tokens propios, edita el array `tokens` de la red en `shared/chains.js`.
+
 ## Seguridad de la ejecución
 
 - Los tests del endpoint `/api/verify-exploit` corren en un directorio temporal.

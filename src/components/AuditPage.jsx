@@ -339,6 +339,14 @@ const AuditPage = () => {
                                     <div>Roles: <span className="font-mono text-white">{(blastResult.blastRadius.privilegedRoles || [blastResult.blastRadius.privileged]).join(' · ')}</span></div>
                                     <div>Drenaje medido: <span className="font-bold text-red-400">{blastResult.blastRadius.deltaEth?.toFixed(6)} ETH</span> ≈ ${blastResult.blastRadius.deltaUsd?.toFixed(2)} USD</div>
                                     <div>Balance del contrato: {blastResult.blastRadius.targetEth?.toFixed(6)} ETH · bloque {blastResult.blastRadius.blockNumber} · {blastResult.blastRadius.candidates} funciones candidatas</div>
+                                    {blastResult.blastRadius.tokenExposure?.length > 0 && (
+                                        <div>ERC20 expuestos: {blastResult.blastRadius.tokenExposure.map(t => `${t.amount.toFixed(2)} ${t.symbol}`).join(', ')} ≈ ${blastResult.blastRadius.tokenExposureUsd?.toFixed(2)}</div>
+                                    )}
+                                    {blastResult.blastRadius.roleInspection?.map(r => (
+                                        <div key={r.address} className={r.risk === 'EOA_SINGLE_POINT' ? 'text-red-400' : 'text-primary'}>
+                                            {r.address} · {r.risk}{r.threshold !== null ? ` (${r.threshold}/${r.owners.length})` : ''}
+                                        </div>
+                                    ))}
                                 </div>
                             )}
                             <div className="normal-case tracking-normal text-zinc-400 mt-2">{blastResult.verdict}</div>

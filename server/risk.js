@@ -97,6 +97,60 @@ export async function ethPriceUsd() {
   }
 }
 
+export async function tokenBalancesAt(network, holder, blockNumber, ethPrice = 0) {
+  const chain = getChain(network);
+  const tokens = chain?.tokens || [];
+  const tag = `0x${blockNumber.toString(16)}`;
+  const selector = await keccakSelector('balanceOf(address)');
+  const results = [];
+  for (const token of tokens) {
+    try {
+      const data = selector + token.address.slice(2).toLowerCase().padStart(64, '0');
+      const raw = await rpcAny(network, 'eth_call', [{ to: token.address, data }, tag]);
+      const amount = Number(BigInt(raw)) / (10 ** token.decimals);
+      if (amount <= 0) continue;
+      const usd = ['USDT', 'USDC', 'DAI'].includes(token.symbol) ? amount : amount * ethPrice;
+      results.push({ symbol: token.symbol, amount, usd, address: token.address });
+    } catch { /* token sin balance o call fallido */ }
+  }
+  return results;
+}
+
+export async function inspectRoles(network, addresses, blockNumber) {
+  const tag = `0x${blockNumber.toString(16)}`;
+  const getOwners = await keccakSelector('getOwners()');
+  const getThreshold = await keccakSelector('getThreshold()');
+  const { AbiCoder } = await import('ethers');
+  const coder = AbiCoder.defaultAbiCoder();
+  const out = [];
+  for (const address of addresses) {
+    const code = await rpcAny(network, 'eth_getCode', [address, tag]).catch(() => '0x');
+    const isContract = !!code && code !== '0x';
+    let owners = [];
+    let threshold = null;
+    if (isContract) {
+      try {
+        const raw = await rpcAny(network, 'eth_call', [{ to: address, data: getOwners }, tag]);
+        owners = coder.decode(['address[]'], raw)[0].map(a => a.toLowerCase());
+      } catch { /* no es Safe */ }
+      try {
+        const raw = await rpcAny(network, 'eth_call', [{ to: address, data: getThreshold }, tag]);
+        threshold = Number(BigInt(raw));
+      } catch { /* sin umbral */ }
+    }
+    const isMultisig = owners.length > 1 && threshold !== null;
+    out.push({
+      address,
+      isContract,
+      isMultisig,
+      owners: owners.slice(0, 10),
+      threshold,
+      risk: isMultisig ? 'MULTISIG' : 'EOA_SINGLE_POINT'
+    });
+  }
+  return out;
+}
+
 export function parseConsoleValue(logs) {
   const matches = String(logs || '').match(/Logs:\s*(?:\r?\n)?\s*(\d+)/g);
   if (!matches?.length) return null;

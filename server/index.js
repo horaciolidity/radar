@@ -8,7 +8,7 @@ import { verifyExploit, verifyDeployed } from './harness.js';
 import { fetchAbi, fetchProxyImplementation } from './source.js';
 import { buildExternalSurfaceTest } from './externalSurface.js';
 import { buildBlastRadiusTest } from './blastRadius.js';
-import { currentBlock, ethBalanceAt, ethPriceUsd, findPrivilegedAddresses, parseConsoleValue } from './risk.js';
+import { currentBlock, ethBalanceAt, ethPriceUsd, findPrivilegedAddresses, inspectRoles, parseConsoleValue, tokenBalancesAt } from './risk.js';
 
 const app = express();
 const PORT = process.env.PORT || 3001;
@@ -219,6 +219,8 @@ app.post('/api/blast-radius', async (req, res) => {
     const price = await ethPriceUsd();
     const deltaEth = Number(deltaWei) / 1e18;
     const targetEth = Number(balanceWei) / 1e18;
+    const tokenExposure = await tokenBalancesAt(network, address, block, price).catch(() => []);
+    const roleInspection = await inspectRoles(network, privilegedList, block).catch(() => []);
 
     res.json({
       success: true,
@@ -228,6 +230,9 @@ app.post('/api/blast-radius', async (req, res) => {
         blastRadius: {
           privileged: privilegedList[0],
           privilegedRoles: privilegedList,
+          roleInspection,
+          tokenExposure,
+          tokenExposureUsd: tokenExposure.reduce((sum, t) => sum + t.usd, 0),
           implementation,
           blockNumber: block,
           targetEth,
@@ -239,7 +244,7 @@ app.post('/api/blast-radius', async (req, res) => {
           coverage: `${built.candidates} funciones candidatas del ABI`
         },
         verdict: evidence.status === 'CONFIRMED'
-          ? `Con ${privilegedList.length} rol(es) privilegiados comprometidos, el PoC drenó ${deltaEth.toFixed(6)} ETH (${(deltaEth * price).toFixed(2)} USD) de un total de ${targetEth.toFixed(6)} ETH.`
+          ? `Con ${privilegedList.length} rol(es) privilegiados comprometidos, el PoC drenó ${deltaEth.toFixed(6)} ETH (${(deltaEth * price).toFixed(2)} USD) de un total de ${targetEth.toFixed(6)} ETH. Exposición ERC20 adicional: ${tokenExposure.map(t => `${t.amount.toFixed(2)} ${t.symbol}`).join(', ') || 'ninguna de la lista'} (${tokenExposure.reduce((s, t) => s + t.usd, 0).toFixed(2)} USD). Roles tipo EOA (punto único de fallo): ${roleInspection.filter(r => r.risk === 'EOA_SINGLE_POINT').length}.`
           : 'No se pudo medir el drenaje; revisa los logs.'
       }
     });
