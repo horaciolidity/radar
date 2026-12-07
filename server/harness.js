@@ -36,6 +36,16 @@ interface Vm {
 
 Vm constant vm = Vm(0x7109709ECfa91a80626fF3989D68f67F5b1DD12D);
 
+// console.log interceptado por Foundry en su dirección canónica (sin forge-std).
+library console {
+    address constant CONSOLE_ADDRESS = address(0x000000000000000000000000636F6e736F6c652e6c6f67);
+
+    function log(uint256 value) internal view {
+        (bool ok, ) = CONSOLE_ADDRESS.staticcall(abi.encodeWithSignature("log(uint256)", value));
+        ok;
+    }
+}
+
 contract TestCtl {}
 `;
 
@@ -141,7 +151,7 @@ function prepareTestFile(root, testCode, sourceNames, useProject) {
     }
   } else {
     if (!/^\s*import\s/m.test(testCode) && /\bTarget\b/.test(testCode)) imports.push('import "../src/Target.sol";');
-    if (/\bvm\.|\bTestCtl\b/.test(testCode)) imports.push('import "../src/RadarHelpers.sol";');
+    if (/\bvm\.|\bTestCtl\b|\bconsole\./.test(testCode)) imports.push('import "../src/RadarHelpers.sol";');
     if (sourceNames.length) imports.push('import "../src/Source.sol";');
   }
   const finalCode = [...imports, testCode].join('\n');

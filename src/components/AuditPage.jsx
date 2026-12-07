@@ -20,6 +20,8 @@ const AuditPage = () => {
     const [analysisSteps, setAnalysisSteps] = useState([]);
     const [surfaceResult, setSurfaceResult] = useState(null);
     const [scanningSurface, setScanningSurface] = useState(false);
+    const [blastResult, setBlastResult] = useState(null);
+    const [scanningBlast, setScanningBlast] = useState(false);
 
     const NETWORKS = NETWORK_NAMES;
 
@@ -67,6 +69,19 @@ const AuditPage = () => {
         }
     };
 
+    const runBlastRadius = async () => {
+        if (!auditResult?.address || !auditResult?.network) return;
+        setScanningBlast(true); setBlastResult(null);
+        try {
+            const result = await auditService.scanBlastRadius(auditResult.address, auditResult.network);
+            setBlastResult(result);
+        } catch (e) {
+            setBlastResult({ status: 'ERROR', verdict: e.message });
+        } finally {
+            setScanningBlast(false);
+        }
+    };
+
     const runAudit = async () => {
         if (inputMode === 'address' && !address.startsWith('0x')) {
             alert("Please enter a valid address");
@@ -81,6 +96,7 @@ const AuditPage = () => {
         setAnalysisSteps([]);
         setAuditResult(null);
         setSurfaceResult(null);
+        setBlastResult(null);
 
         try {
             addStep(`Analizando ${inputMode === 'address' ? address : 'código manual'}...`, 'loading');
@@ -261,6 +277,15 @@ const AuditPage = () => {
                                     <Zap size={14} /> {scanningSurface ? 'Escaneando superficie...' : 'Atacante externo (fuzz)'}
                                 </button>
                             )}
+                            {auditResult.address && (
+                                <button
+                                    onClick={runBlastRadius}
+                                    disabled={scanningBlast}
+                                    className="flex items-center gap-2 px-4 py-2 bg-red-500/10 hover:bg-red-500/20 border border-red-500/20 rounded-xl text-xs font-bold text-red-400 transition-all uppercase tracking-wider"
+                                >
+                                    <ShieldAlert size={14} /> {scanningBlast ? 'Midiendo blast radius...' : 'Blast radius (operador)'}
+                                </button>
+                            )}
                             <button className="flex items-center gap-2 px-4 py-2 bg-surface hover:bg-white/5 border border-white/5 rounded-xl text-xs font-bold text-zinc-400 transition-all">
                                 <Terminal size={14} /> Export Report
                             </button>
@@ -299,6 +324,24 @@ const AuditPage = () => {
                                     {surfaceResult.logs}
                                 </pre>
                             )}
+                        </div>
+                    )}
+
+                    {blastResult && (
+                        <div className={cn(
+                            "col-span-12 p-4 rounded-lg border text-[10px] font-mono uppercase tracking-wider",
+                            blastResult.status === 'BLAST_MEASURED' ? "border-red-500/30 bg-red-500/10 text-red-400" :
+                                "border-white/10 bg-surface text-zinc-400"
+                        )}>
+                            <div className="font-black mb-1">Blast radius: {blastResult.status}</div>
+                            {blastResult.blastRadius && (
+                                <div className="normal-case tracking-normal text-zinc-300 space-y-1">
+                                    <div>Roles: <span className="font-mono text-white">{(blastResult.blastRadius.privilegedRoles || [blastResult.blastRadius.privileged]).join(' · ')}</span></div>
+                                    <div>Drenaje medido: <span className="font-bold text-red-400">{blastResult.blastRadius.deltaEth?.toFixed(6)} ETH</span> ≈ ${blastResult.blastRadius.deltaUsd?.toFixed(2)} USD</div>
+                                    <div>Balance del contrato: {blastResult.blastRadius.targetEth?.toFixed(6)} ETH · bloque {blastResult.blastRadius.blockNumber} · {blastResult.blastRadius.candidates} funciones candidatas</div>
+                                </div>
+                            )}
+                            <div className="normal-case tracking-normal text-zinc-400 mt-2">{blastResult.verdict}</div>
                         </div>
                     )}
 

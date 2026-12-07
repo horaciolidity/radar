@@ -7,6 +7,8 @@ import { hasKey, MODEL, runAudit, runExploit, runForkExploit, runUpgrade } from 
 import { verifyExploit, verifyDeployed } from './harness.js';
 import { fetchAbi, fetchProxyImplementation } from './source.js';
 import { buildExternalSurfaceTest } from './externalSurface.js';
+import { buildBlastRadiusTest } from './blastRadius.js';
+import { currentBlock, ethBalanceAt, ethPriceUsd, findPrivilegedAddresses, parseConsoleValue } from './risk.js';
 
 const app = express();
 const PORT = process.env.PORT || 3001;
@@ -183,6 +185,62 @@ app.post('/api/surface-scan', async (req, res) => {
           + (worst === 'SURFACE_CLEAN' ? ' Ninguna función pública permitió drenar ETH ni alterar el supply desde un actor aleatorio.' : ''),
         surface: { targets: results, fuzzRuns: runs, proxy: !!implementation },
         logs: results.map(r => `--- ${r.target} [${r.status}] ---\n${r.logs}`).join('\n\n')
+      }
+    });
+  } catch (e) {
+    fail(res, 500, e.message);
+  }
+});
+
+// Blast radius: cuánto puede drenar la clave privilegiada, medido en fork.
+app.post('/api/blast-radius', async (req, res) => {
+  const { address, network } = req.body || {};
+  if (!address || !network) return fail(res, 400, 'address y network son obligatorios');
+  try {
+    const implementation = await fetchProxyImplementation(address, network).catch(() => null);
+    const abi = await fetchAbi(implementation || address, network);
+    const block = await currentBlock(network);
+    const privilegedList = await findPrivilegedAddresses(abi, network, address, block);
+    if (!privilegedList.length) {
+      return res.json({
+        success: true,
+        evidence: {
+          schema: 'radar.evidence/1',
+          status: 'NO_PRIVILEGED_ADDRESS',
+          verdict: 'No se pudo resolver owner/operator/admin desde el contrato. Revisa el ABI manualmente.'
+        }
+      });
+    }
+
+    const built = buildBlastRadiusTest(abi, address, privilegedList);
+    const evidence = await verifyDeployed({ address, network, testCode: built.code, blockNumber: block });
+    const balanceWei = await ethBalanceAt(network, address, block).catch(() => 0n);
+    const deltaWei = BigInt(parseConsoleValue(evidence.logs) || 0);
+    const price = await ethPriceUsd();
+    const deltaEth = Number(deltaWei) / 1e18;
+    const targetEth = Number(balanceWei) / 1e18;
+
+    res.json({
+      success: true,
+      evidence: {
+        ...evidence,
+        status: evidence.status === 'CONFIRMED' ? 'BLAST_MEASURED' : evidence.status,
+        blastRadius: {
+          privileged: privilegedList[0],
+          privilegedRoles: privilegedList,
+          implementation,
+          blockNumber: block,
+          targetEth,
+          deltaWei: deltaWei.toString(),
+          deltaEth,
+          deltaUsd: deltaEth * price,
+          ethPriceUsd: price,
+          candidates: built.candidates,
+          coverage: `${built.candidates} funciones candidatas del ABI`
+        },
+        verdict: evidence.status === 'CONFIRMED'
+          ? `Con ${privilegedList.length} rol(es) privilegiados comprometidos, el PoC drenó ${deltaEth.toFixed(6)} ETH (${(deltaEth * price).toFixed(2)} USD) de un total de ${targetEth.toFixed(6)} ETH.`
+          : 'No se pudo medir el drenaje; revisa los logs.'
       }
     });
   } catch (e) {

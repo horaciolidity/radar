@@ -1,7 +1,7 @@
 // Genera un test de fuzz que ataca TODAS las funciones públicas desde un actor aleatorio.
 // No usa forge-std: el helper vm ya se inyecta en el runner.
 
-function argExpr(input) {
+export function argExpr(input) {
   const t = input.type;
   if (t === 'address') return 'address(0)';
   if (/^(uint|int)\d*$/.test(t)) return '0';

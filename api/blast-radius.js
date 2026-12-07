@@ -1,0 +1,34 @@
+// Serverless (Vercel). Sin forge, no puede medir: devuelve TOOL_UNAVAILABLE.
+import { fetchAbi, fetchProxyImplementation } from '../server/source.js';
+import { buildBlastRadiusTest } from '../server/blastRadius.js';
+import { verifyDeployed } from '../server/harness.js';
+import { currentBlock, ethPriceUsd, findPrivilegedAddresses, parseConsoleValue } from '../server/risk.js';
+
+export default async function handler(req, res) {
+  if (req.method !== 'POST') return res.status(405).json({ success: false, error: 'Method not allowed' });
+  const { address, network } = req.body || {};
+  if (!address || !network) return res.status(400).json({ success: false, error: 'address y network son obligatorios' });
+  try {
+    const implementation = await fetchProxyImplementation(address, network).catch(() => null);
+    const abi = await fetchAbi(implementation || address, network);
+    const block = await currentBlock(network);
+    const privilegedList = await findPrivilegedAddresses(abi, network, address, block);
+    if (!privilegedList.length) return res.status(200).json({ success: true, evidence: { status: 'NO_PRIVILEGED_ADDRESS', verdict: 'Sin owner/operator/admin resoluble.' } });
+    const built = buildBlastRadiusTest(abi, address, privilegedList);
+    const evidence = await verifyDeployed({ address, network, testCode: built.code, blockNumber: block });
+    const deltaWei = BigInt(parseConsoleValue(evidence.logs) || 0);
+    const price = await ethPriceUsd();
+    const deltaEth = Number(deltaWei) / 1e18;
+    return res.status(200).json({
+      success: true,
+      evidence: {
+        ...evidence,
+        status: evidence.status === 'CONFIRMED' ? 'BLAST_MEASURED' : evidence.status,
+        blastRadius: { privileged: privilegedList[0], privilegedRoles: privilegedList, blockNumber: block, deltaEth, deltaUsd: deltaEth * price, candidates: built.candidates },
+        verdict: `Drenaje medido: ${deltaEth.toFixed(6)} ETH (${(deltaEth * price).toFixed(2)} USD).`
+      }
+    });
+  } catch (e) {
+    return res.status(500).json({ success: false, error: e.message });
+  }
+}

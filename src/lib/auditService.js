@@ -64,6 +64,11 @@ export const auditService = {
     return data.evidence;
   },
 
+  async scanBlastRadius(address, network) {
+    const data = await post('/api/blast-radius', { address, network });
+    return data.evidence;
+  },
+
   async upgradeExploit(code, testCode, logs) {
     const data = await post('/api/upgrade-exploit', { code, testCode, logs });
     return { success: true, code: data.code };
