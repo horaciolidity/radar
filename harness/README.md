@@ -187,6 +187,23 @@ bytecode, roles, balances y liquidez son distintos. Corre la misma secuencia en 
 testnet primero y luego en mainnet con la dirección real; el fork de mainnet a bloque
 fijado es el que cuenta para decisiones de capital.
 
+## Envío real a testnet
+
+`POST /api/broadcast-testnet` (botón **Enviar a testnet**, visible solo si la red tiene
+`testnet: true` en `shared/chains.js`). Cerrojos:
+
+1. La red debe ser testnet; **mainnet se rechaza por código**.
+2. `BROADCAST_ENABLED=1` y `BROADCAST_PRIVATE_KEY` en `server/.env` (nunca en la UI ni logs).
+3. Confirmación explícita: `confirm = "BROADCAST_TESTNET"`.
+4. `valueWei ≤ BROADCAST_MAX_VALUE_WEI` (0.1 por defecto) y `gasLimit ≤ BROADCAST_MAX_GAS`.
+5. `provider.call()` previo: si la transacción revertiría, **no se envía nada**.
+6. Verificación de chainId, saldo suficiente para valor + gas, y espera del receipt.
+
+La respuesta incluye `txHash`, `status`, `blockNumber` y `gasUsed`. MetaMask no interviene:
+la firma la hace el `Wallet` del servidor con la clave de entorno; por eso no aparece
+la ventana de firma de la extensión. Si quieres que firme MetaMask, habría que mover el
+envío al navegador — no lo hago por defecto porque expondría la clave al frontend.
+
 ## Seguridad de la ejecución
 
 - Los tests del endpoint `/api/verify-exploit` corren en un directorio temporal.

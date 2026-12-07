@@ -8,6 +8,7 @@ import { verifyExploit, verifyDeployed } from './harness.js';
 import { fetchAbi, fetchProxyImplementation } from './source.js';
 import { buildExternalSurfaceTest } from './externalSurface.js';
 import { getChain } from '../shared/chains.js';
+import { assertBroadcastAllowed, broadcastTestnet } from './broadcast.js';
 import { buildBlastRadiusTest } from './blastRadius.js';
 import { currentBlock, ethBalanceAt, ethPriceUsd, findPrivilegedAddresses, inspectRoles, parseConsoleValue, parseConsoleValues, tokenBalancesAt } from './risk.js';
 
@@ -280,6 +281,18 @@ app.post('/api/blast-radius', async (req, res) => {
     });
   } catch (e) {
     fail(res, 500, e.message);
+  }
+});
+
+// Envío real SOLO a testnet, con confirmación explícita y preflight.
+app.post('/api/broadcast-testnet', async (req, res) => {
+  const { network, to, data, valueWei, gasLimit, confirm } = req.body || {};
+  try {
+    assertBroadcastAllowed(network);
+    const result = await broadcastTestnet({ network, to, data, valueWei, gasLimit, confirm });
+    res.json({ success: true, broadcast: result });
+  } catch (e) {
+    fail(res, 400, e.message);
   }
 });
 

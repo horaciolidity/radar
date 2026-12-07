@@ -24,6 +24,10 @@ const AuditPage = ({ roleAddress = '', onRoleChange = () => {} }) => {
     const [scanningDeep, setScanningDeep] = useState(false);
     const [scanBlock, setScanBlock] = useState(null);
     const [useRealBalance, setUseRealBalance] = useState(false);
+    const [broadcastOpen, setBroadcastOpen] = useState(false);
+    const [broadcastForm, setBroadcastForm] = useState({ to: '', data: '0x', valueWei: '0', gasLimit: '300000', confirm: '' });
+    const [broadcastResult, setBroadcastResult] = useState(null);
+    const [sending, setSending] = useState(false);
     const [blastResult, setBlastResult] = useState(null);
     const [scanningBlast, setScanningBlast] = useState(false);
     const linkedWallet = roleAddress;
@@ -118,6 +122,8 @@ const AuditPage = ({ roleAddress = '', onRoleChange = () => {} }) => {
         setSurfaceResult(null);
         setBlastResult(null);
         setScanBlock(null);
+        setBroadcastResult(null);
+        setBroadcastOpen(false);
 
         try {
             addStep(`Analizando ${inputMode === 'address' ? address : 'código manual'}...`, 'loading');
@@ -141,6 +147,18 @@ const AuditPage = ({ roleAddress = '', onRoleChange = () => {} }) => {
     };
 
     const runAudit = async () => { await executeAudit(); };
+
+    const handleBroadcast = async () => {
+        setSending(true); setBroadcastResult(null);
+        try {
+            const result = await auditService.broadcastTestnet({ network: auditResult.network, ...broadcastForm });
+            setBroadcastResult(result);
+        } catch (e) {
+            setBroadcastResult({ status: 'ERROR', error: e.message });
+        } finally {
+            setSending(false);
+        }
+    };
 
     const makeReport = () => buildReport({
         audit: auditResult,
@@ -393,6 +411,14 @@ const AuditPage = ({ roleAddress = '', onRoleChange = () => {} }) => {
                             >
                                 <Database size={14} /> JSON
                             </button>
+                            {CHAINS[auditResult.network]?.testnet && (
+                                <button
+                                    onClick={() => setBroadcastOpen(v => !v)}
+                                    className="flex items-center gap-2 px-4 py-2 bg-red-500/10 hover:bg-red-500/20 border border-red-500/20 rounded-xl text-xs font-bold text-red-400 transition-all uppercase tracking-wider"
+                                >
+                                    Enviar a testnet
+                                </button>
+                            )}
                         </div>
                     </div>
 
@@ -460,6 +486,37 @@ const AuditPage = ({ roleAddress = '', onRoleChange = () => {} }) => {
                                 </div>
                             )}
                             <div className="normal-case tracking-normal text-zinc-400 mt-2">{blastResult.verdict}</div>
+                        </div>
+                    )}
+
+                    {broadcastOpen && (
+                        <div className="col-span-12 p-4 rounded-lg border border-red-500/20 bg-red-500/5 space-y-3">
+                            <div className="text-[10px] font-black uppercase tracking-widest text-red-400">
+                                Envío real · solo {auditResult.network} · requiere firma en MetaMask
+                            </div>
+                            <div className="grid grid-cols-1 md:grid-cols-5 gap-2">
+                                {['to', 'data', 'valueWei', 'gasLimit', 'confirm'].map(key => (
+                                    <input
+                                        key={key}
+                                        value={broadcastForm[key]}
+                                        onChange={(e) => setBroadcastForm(prev => ({ ...prev, [key]: e.target.value }))}
+                                        placeholder={key === 'confirm' ? 'BROADCAST_TESTNET' : key}
+                                        className="bg-surface-lighter border border-white/10 rounded-lg px-3 py-2 text-[10px] font-mono text-white placeholder:text-zinc-700"
+                                    />
+                                ))}
+                            </div>
+                            <button
+                                onClick={handleBroadcast}
+                                disabled={sending}
+                                className="px-4 py-2 bg-red-500 text-white font-black uppercase text-[10px] tracking-widest rounded-lg"
+                            >
+                                {sending ? 'Enviando...' : 'Firmar y enviar'}
+                            </button>
+                            {broadcastResult && (
+                                <pre className="bg-black/50 p-3 rounded text-[10px] font-mono text-zinc-300 whitespace-pre-wrap">
+                                    {JSON.stringify(broadcastResult, null, 2)}
+                                </pre>
+                            )}
                         </div>
                     )}
 

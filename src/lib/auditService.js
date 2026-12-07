@@ -69,6 +69,11 @@ export const auditService = {
     return data.evidence;
   },
 
+  async broadcastTestnet(params) {
+    const data = await post('/api/broadcast-testnet', params);
+    return data.broadcast;
+  },
+
   async upgradeExploit(code, testCode, logs) {
     const data = await post('/api/upgrade-exploit', { code, testCode, logs });
     return { success: true, code: data.code };
